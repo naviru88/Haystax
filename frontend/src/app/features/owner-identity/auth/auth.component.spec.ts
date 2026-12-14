@@ -105,6 +105,43 @@ describe('AuthComponent', () => {
     fixture.detectChanges();
   }
 
+  it('shows login-required notice banner and navigates to returnUrl after login', async () => {
+    await TestBed.configureTestingModule({
+      imports: [AuthComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        { provide: OWNER_API, useValue: makeApiStub(TENANT) },
+        { provide: SupabaseAuthService, useValue: makeSupabaseStub() },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: {
+              queryParamMap: {
+                get: (k: string) =>
+                  k === 'notice' ? 'login-required' : k === 'returnUrl' ? '/listings/l-101' : null,
+              },
+            },
+          },
+        },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(AuthComponent);
+    const component = fixture.componentInstance;
+    const router = TestBed.inject(Router);
+    await settle(fixture);
+
+    expect(component.notice()).toContain('Please sign in');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Browse listings as guest');
+
+    const navigateByUrl = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    component.loginForm.setValue({ email: 'rashmi@student.lk', password: 'secret1' });
+    await component.submit();
+
+    expect(navigateByUrl).toHaveBeenCalledWith('/listings/l-101');
+  });
+
   it('redirects a tenant to /discover after login', async () => {
     const { component, router } = await setup({ api: makeApiStub(TENANT) });
     const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);

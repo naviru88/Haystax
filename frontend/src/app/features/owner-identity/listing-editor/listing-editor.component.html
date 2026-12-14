@@ -330,48 +330,79 @@
       </form>
     </div>
 
-    <!-- Photos (edit mode only; create first, then upload) [W3-C3.5][D-PHOTOVIEW] -->
-    @if (!isNew()) {
-      <div class="card mt-6">
-        <div class="flex items-center justify-between mb-4">
-          <h2 class="font-semibold text-gray-900">Photos</h2>
-          <span class="text-xs text-gray-500">{{ photoCount() }}/{{ 10 }} max</span>
-        </div>
+    <!-- Photos (queued in create mode and uploaded on create; uploaded immediately in edit mode) [W3-C3.5][D-PHOTOVIEW] -->
+    <div class="card mt-6">
+      <div class="flex items-center justify-between mb-1">
+        <h2 class="font-semibold text-gray-900">Photos</h2>
+        <span class="text-xs text-gray-500">{{ photoCount() }}/{{ 10 }} max</span>
+      </div>
+      @if (isNew()) {
+        <p class="text-xs text-gray-500 mb-4">
+          Add up to 10 photos (JPEG, PNG, or WebP, max 5 MB each). They will be uploaded when you create the listing.
+        </p>
+      } @else {
+        <div class="mb-3"></div>
+      }
 
-        @if (canUpload()) {
-          <label class="btn-outline cursor-pointer inline-flex items-center gap-2 mb-4">
-            Upload photo
-            <input type="file" accept="image/jpeg,image/png,image/webp" class="hidden" (change)="onFileSelected($event)" />
-          </label>
-        } @else if (isReadOnly()) {
-          <p class="text-sm text-gray-400 mb-4">Photo uploads are disabled in read-only mode.</p>
-        } @else {
-          <p class="text-sm text-gray-400 mb-4">You have reached the 10-photo limit.</p>
-        }
+      @if (canUpload()) {
+        <label class="btn-outline cursor-pointer inline-flex items-center gap-2 mb-4">
+          Add photos
+          <input type="file" multiple accept="image/jpeg,image/png,image/webp" class="hidden" (change)="onFileSelected($event)" />
+        </label>
+      } @else if (isReadOnly()) {
+        <p class="text-sm text-gray-400 mb-4">Photo uploads are disabled in read-only mode.</p>
+      } @else {
+        <p class="text-sm text-gray-400 mb-4">You have reached the 10-photo limit.</p>
+      }
 
-        <!-- In-flight uploads -->
-        @for (u of uploadsList(); track u.id) {
-          <div class="rounded-lg bg-muted-bg px-4 py-3 mb-3" role="status" aria-live="polite">
-            @if (u.error) {
-              <p class="text-sm text-destructive-text">{{ u.error }}</p>
-            } @else if (u.done) {
-              <p class="text-sm text-success-text">Uploaded.</p>
-            } @else {
-              <div class="flex items-center gap-3">
-                <div class="flex-1 h-2 rounded-full bg-gray-200 overflow-hidden">
-                  <div class="h-full bg-primary transition-all" [style.width.%]="u.percent"></div>
-                </div>
-                <span class="text-xs text-gray-500">{{ u.percent }}%</span>
+      <!-- In-flight uploads & validation errors -->
+      @for (u of uploadsList(); track u.id) {
+        <div class="rounded-lg bg-muted-bg px-4 py-3 mb-3" role="status" aria-live="polite">
+          @if (u.error) {
+            <p class="text-sm text-destructive-text">{{ u.error }}</p>
+          } @else if (u.done) {
+            <p class="text-sm text-success-text">Uploaded.</p>
+          } @else {
+            <div class="flex items-center gap-3">
+              <div class="flex-1 h-2 rounded-full bg-gray-200 overflow-hidden">
+                <div class="h-full bg-primary transition-all" [style.width.%]="u.percent"></div>
               </div>
-            }
-            <button type="button" class="text-xs text-gray-400 hover:text-gray-600 mt-1" (click)="clearUpload(u.id)">
-              Dismiss
-            </button>
-          </div>
-        }
+              <span class="text-xs text-gray-500">{{ u.percent }}%</span>
+            </div>
+          }
+          <button type="button" class="text-xs text-gray-400 hover:text-gray-600 mt-1" (click)="clearUpload(u.id)">
+            Dismiss
+          </button>
+        </div>
+      }
 
-        <!-- Photo grid -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <!-- Photo grid -->
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+        @if (isNew()) {
+          @for (p of pendingPhotos(); track p.id; let i = $index) {
+            <div class="rounded-lg border border-gray-200 overflow-hidden">
+              <div class="aspect-video bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center">
+                @if (p.previewUrl) {
+                  <img [src]="p.previewUrl" [alt]="p.file.name" class="w-full h-full object-cover" />
+                } @else {
+                  <span class="text-gray-400 text-xs px-2 truncate">{{ p.file.name }}</span>
+                }
+              </div>
+              <div class="p-2 space-y-1">
+                <div class="flex items-center gap-1 flex-wrap">
+                  @if (i === 0) {
+                    <span class="badge-available">Primary</span>
+                  }
+                  <span class="badge-muted">Pending upload</span>
+                </div>
+                <button type="button" class="btn-outline !px-3 !py-1 text-xs w-full"
+                        (click)="removePendingPhoto(p.id)">Remove</button>
+              </div>
+            </div>
+          } @empty {
+            <p class="text-sm text-gray-400 col-span-full">No photos selected yet.</p>
+          }
+        } @else {
           @for (p of listing()?.photos ?? []; track p.id) {
             <div class="rounded-lg border border-gray-200 overflow-hidden">
               <div class="aspect-video bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center">
@@ -400,9 +431,9 @@
           } @empty {
             <p class="text-sm text-gray-400 col-span-full">No photos yet.</p>
           }
-        </div>
+        }
       </div>
-    }
+    </div>
 
     <!-- Publish missing list [W3-C3.6] -->
     @if (publishMissing().length > 0) {

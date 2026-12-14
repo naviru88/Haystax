@@ -410,10 +410,37 @@ describe('ListingEditorComponent', () => {
       expect(text).toContain('Awaiting approval');
     });
 
-    it('upload is disabled in create mode (create first, then upload)', async () => {
+    it('create mode allows adding photos, removes queued photos, and uploads them after creating the listing', async () => {
       const api = makeApi();
-      const { component } = await mount(api, 'new', '/owner/new');
-      expect(component.canUpload()).toBe(false);
+      api.createListing = () => Promise.resolve(listing({ id: 'l-new', title: 'A valid boarding title' }));
+      const uploadSpy = vi.fn(() => of<PhotoUploadEvent>({ kind: 'done', photo: photo('p-1') }));
+      api.uploadPhoto = uploadSpy;
+
+      const { fixture, component } = await mount(api, 'new', '/owner/new');
+      const router = TestBed.inject(Router);
+      const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+      expect(component.canUpload()).toBe(true);
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain('Add photos');
+
+      const f1 = new File(['a'], 'room1.png', { type: 'image/png' });
+      const f2 = new File(['b'], 'room2.jpg', { type: 'image/jpeg' });
+      component.onFileSelected({ target: { files: [f1, f2], value: '' } } as unknown as Event);
+      fixture.detectChanges();
+
+      expect(component.pendingPhotos().length).toBe(2);
+      expect(component.photoCount()).toBe(2);
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain('Pending upload');
+
+      component.removePendingPhoto(component.pendingPhotos()[1].id);
+      expect(component.pendingPhotos().length).toBe(1);
+
+      fillValidForm(component);
+      await component.saveDraft();
+
+      expect(uploadSpy).toHaveBeenCalledWith('l-new', f1, { is_primary: true, sort_order: 0 });
+      expect(component.pendingPhotos().length).toBe(0);
+      expect(navigate).toHaveBeenCalledWith(['/owner', 'l-new']);
     });
   });
 

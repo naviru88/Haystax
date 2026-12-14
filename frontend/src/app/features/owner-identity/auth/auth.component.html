@@ -66,6 +66,12 @@
             : 'Register as a tenant or owner. Admins cannot self-register.' }}
       </p>
 
+      @if (notice() && state() !== 'unconfirmed') {
+        <div role="status" class="rounded-lg bg-primary-50 text-primary-700 border border-primary/20 px-4 py-3 text-sm mb-5">
+          {{ notice() }}
+        </div>
+      }
+
       <!-- Server-level message (errors from Supabase / the API) -->
       @if (serverMessage() && (state() === 'invalid-credentials' || state() === 'email-taken'
                              || state() === 'weak-password' || state() === 'network')) {
@@ -159,6 +165,12 @@
           </button>
         </div>
       </form>
+
+      <div class="mt-5 pt-4 border-t border-gray-100 text-center">
+        <a routerLink="/discover" class="text-sm font-medium text-primary hover:underline">
+          Browse listings as guest →
+        </a>
+      </div>
     </div>
 
     <!-- Mock-mode demo: the four fixture users, no backend needed [D-MOCK] -->

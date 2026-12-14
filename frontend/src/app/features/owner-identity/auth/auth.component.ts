@@ -2,7 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import {
   FormBuilder, FormGroup, ReactiveFormsModule, Validators,
 } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { environment } from '../../../../environments/environment';
 import { OWNER_API } from '../services/owner-api.interface';
@@ -32,7 +32,7 @@ export type AuthState =
 
 @Component({
   selector: 'app-auth',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, RouterLink],
   templateUrl: './auth.component.html',
 })
 export class AuthComponent implements OnInit {
@@ -80,11 +80,15 @@ export class AuthComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    // Guard redirects land here with ?notice=confirm-email (D-AUTH-FLOW).
-    if (this.route.snapshot.queryParamMap.get('notice') === 'confirm-email') {
+    // Guard redirects land here with ?notice=confirm-email (D-AUTH-FLOW) or ?notice=login-required.
+    const noticeParam = this.route.snapshot.queryParamMap.get('notice');
+    if (noticeParam === 'confirm-email') {
       this.notice.set('Please confirm your email before continuing.');
       this.mode.set('login');
       this.state.set('unconfirmed');
+    } else if (noticeParam === 'login-required') {
+      this.notice.set('Please sign in to perform this action.');
+      this.mode.set('login');
     }
     // Already-signed-in visitors are redirected by role (page contract §4).
     void this.redirectIfSignedIn();
@@ -217,7 +221,10 @@ export class AuthComponent implements OnInit {
       this.state.set('suspended');
       return;
     }
-    if (me.is_admin) {
+    const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
+    if (returnUrl && returnUrl.startsWith('/') && !returnUrl.startsWith('/auth')) {
+      await this.router.navigateByUrl(returnUrl);
+    } else if (me.is_admin) {
       await this.router.navigate(['/admin']);            // read from app.routes.ts
     } else if (me.is_owner) {
       await this.router.navigate(['/owner/dashboard']);

@@ -121,4 +121,24 @@ describe('AppShellComponent', () => {
     expect(switchUser).toHaveBeenCalledWith('');
     expect(navigate).toHaveBeenCalledWith(['/auth/login']);
   });
+
+  it('shows read-only guest status, Sign in link, and prompts login on notifications click when unauthenticated', async () => {
+    TestBed.configureTestingModule({
+      imports: [AppShellComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        { provide: OWNER_API, useValue: { getMockSessionUser: () => undefined } },
+        { provide: SupabaseAuthService, useValue: { restoreSession: () => Promise.resolve(null), signOut: () => Promise.resolve() } },
+      ],
+    });
+    const fixture = await render();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Read-only guest');
+    expect(text).toContain('Sign in');
+
+    fixture.componentInstance.onNotificationsClick();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.guestLoginPrompt()).toBe(true);
+  });
 });

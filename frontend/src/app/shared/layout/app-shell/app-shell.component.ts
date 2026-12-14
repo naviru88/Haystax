@@ -1,4 +1,4 @@
-import { Component, effect, signal, HostListener, inject } from '@angular/core';
+import { Component, computed, effect, signal, HostListener, inject } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
@@ -69,6 +69,13 @@ export class AppShellComponent {
     isAdmin: false,
     isTenant: false,
   });
+
+  readonly isAuthenticated = computed(() => {
+    const u = this.currentUser();
+    return u.isOwner || u.isAdmin || u.isTenant;
+  });
+
+  readonly guestLoginPrompt = signal(false);
 
   readonly navItems: NavItem[] = [
     { label: 'Home',            route: '/discover',        icon: 'heroHome',                capability: 'public' },
@@ -148,6 +155,19 @@ export class AppShellComponent {
       e.preventDefault();
       this.toggleSidebar();
     }
+  }
+
+  onNotificationsClick(): void {
+    if (!this.isAuthenticated()) {
+      this.guestLoginPrompt.set(true);
+      return;
+    }
+    void this.router.navigate(['/messages'], { queryParams: { tab: 'notifications' } });
+  }
+
+  goToLoginFromPrompt(): void {
+    this.guestLoginPrompt.set(false);
+    void this.router.navigate(['/auth/login'], { queryParams: { notice: 'login-required' } });
   }
 
   canSee(item: NavItem): boolean {

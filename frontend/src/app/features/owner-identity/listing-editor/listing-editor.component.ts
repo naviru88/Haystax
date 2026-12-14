@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   AbstractControl, FormArray, FormBuilder, FormGroup, ReactiveFormsModule, ValidationErrors, Validators,
 } from '@angular/forms';
+import { firstValueFrom } from 'rxjs';
 
 import { OWNER_API } from '../services/owner-api.interface';
 import { Amenity, ListingPhoto, ListingRuleWrite, ListingWrite, OwnerListing } from '../models/owner-listing.model';
@@ -50,6 +51,7 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
   readonly publishMessage = signal<string | null>(null);
 
   readonly uploads = signal<Record<string, { percent: number; error: string | null; done: ListingPhoto | null }>>({});
+  readonly pendingPhotos = signal<Array<{ id: string; file: File; previewUrl: string }>>([]);
   readonly deleteTarget = signal<ListingPhoto | null>(null);
   readonly deleting = signal(false);
   readonly thumbnails = signal<Record<string, string>>({});
@@ -296,6 +298,7 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
         : await this.api.updateListing(this.listingId()!, payload);
       this.savedAt.set(new Date().toISOString());
       if (this.isNew()) {
+        await this.uploadPendingPhotos(saved.id);
         await this.router.navigate(['/owner', saved.id]);
       }
       return saved;
@@ -368,35 +371,60 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
   }
 
   canUpload(): boolean {
-    if (this.isNew() || this.isReadOnly()) return false;
-    return (this.listing()?.photos.length ?? 0) < MAX_PHOTOS;
+    if (this.isReadOnly()) return false;
+    return this.photoCount() < MAX_PHOTOS;
   }
 
   photoCount(): number {
-    return this.listing()?.photos.length ?? 0;
+    return this.isNew()
+      ? this.pendingPhotos().length
+      : (this.listing()?.photos.length ?? 0);
   }
 
   onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
+    const files = input.files ? Array.from(input.files) : [];
     input.value = '';
-    if (!file) return;
-    const listingId = this.listingId();
-    if (!listingId) return;
+    if (files.length === 0) return;
 
-    if (!ALLOWED_PHOTO_TYPES.includes(file.type)) {
-      this.pushUploadError(file, `Only JPEG, PNG or WebP images are allowed (got ${file.type || 'unknown type'}).`);
-      return;
-    }
-    if (file.size > MAX_PHOTO_BYTES) {
-      this.pushUploadError(file, 'Images must be 5 MB or smaller.');
-      return;
-    }
-    if ((this.listing()?.photos.length ?? 0) >= MAX_PHOTOS) {
-      this.pushUploadError(file, `A listing can have at most ${MAX_PHOTOS} photos.`);
-      return;
-    }
+    for (const file of files) {
+      if (!ALLOWED_PHOTO_TYPES.includes(file.type)) {
+        this.pushUploadError(file, `Only JPEG, PNG or WebP images are allowed (got ${file.type || 'unknown type'}).`);
+        continue;
+      }
+      if (file.size > MAX_PHOTO_BYTES) {
+        this.pushUploadError(file, 'Images must be 5 MB or smaller.');
+        continue;
+      }
+      if (this.photoCount() >= MAX_PHOTOS) {
+        this.pushUploadError(file, `A listing can have at most ${MAX_PHOTOS} photos.`);
+        break;
+      }
 
+      if (this.isNew()) {
+        const id = `pending-${++this.uploadId}`;
+        const previewUrl = typeof URL.createObjectURL === 'function'
+          ? URL.createObjectURL(file)
+          : '';
+        this.pendingPhotos.update(list => [...list, { id, file, previewUrl }]);
+        continue;
+      }
+
+      const listingId = this.listingId();
+      if (!listingId) continue;
+      this.dispatchUpload(listingId, file);
+    }
+  }
+
+  removePendingPhoto(id: string): void {
+    const target = this.pendingPhotos().find(p => p.id === id);
+    if (target?.previewUrl && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(target.previewUrl);
+    }
+    this.pendingPhotos.update(list => list.filter(p => p.id !== id));
+  }
+
+  private dispatchUpload(listingId: string, file: File): void {
     const id = `upload-${++this.uploadId}`;
     this.uploads.update(u => ({ ...u, [id]: { percent: 0, error: null, done: null } }));
 
@@ -419,6 +447,28 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
         this.uploads.update(u => ({ ...u, [id]: { percent: 0, error: e.message || 'Upload failed.', done: null } }));
       },
     });
+  }
+
+  private async uploadPendingPhotos(listingId: string): Promise<void> {
+    const queued = this.pendingPhotos();
+    if (queued.length === 0) return;
+
+    for (let i = 0; i < queued.length; i++) {
+      const item = queued[i];
+      try {
+        await firstValueFrom(
+          this.api.uploadPhoto(listingId, item.file, { is_primary: i === 0, sort_order: i }),
+        );
+      } catch (err) {
+        const e = toApiError(err);
+        this.pushUploadError(item.file, e.message || 'Upload failed.');
+      } finally {
+        if (item.previewUrl && typeof URL.revokeObjectURL === 'function') {
+          URL.revokeObjectURL(item.previewUrl);
+        }
+      }
+    }
+    this.pendingPhotos.set([]);
   }
 
   private pushUploadError(file: File, message: string): void {
@@ -502,6 +552,11 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
     for (const url of this.objectUrls.values()) URL.revokeObjectURL(url);
     this.objectUrls.clear();
     this.thumbnails.set({});
+    for (const item of this.pendingPhotos()) {
+      if (item.previewUrl && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(item.previewUrl);
+      }
+    }
   }
 
   statusLabel(s: OwnerListing['status']): string {

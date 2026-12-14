@@ -10,6 +10,11 @@ logging:
 
 # Disable RabbitMQ health indicator — no RabbitMQ in prod (Render)
 management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
   health:
     rabbit:
       enabled: false

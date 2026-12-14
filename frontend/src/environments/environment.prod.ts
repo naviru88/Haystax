@@ -1,8 +1,8 @@
 export const environment = {
   production: true,
   useMockApi: false,
-  apiBaseUrl: '/api',            // same-origin through nginx in prod
+  apiBaseUrl: 'https://haystax-backend.onrender.com',
   googleMapsApiKey: 'AIzaSyDAnjasyGGqWuLPQWrk3v4a5fn74lobgJM',
-  supabaseUrl: '',               // supplied at deploy time
-  supabaseAnonKey: '',
+  supabaseUrl: 'https://ccagnpobykqcucetfvlp.supabase.co',
+  supabaseAnonKey: 'sb_publishable_7tpc9pKjMSORzgAawRK8cA_uWKFdzH8'
 };

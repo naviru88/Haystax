@@ -7,3 +7,9 @@ logging:
     com.haystax: INFO
     org.hibernate: WARN
     root: WARN
+
+# Disable RabbitMQ health indicator — no RabbitMQ in prod (Render)
+management:
+  health:
+    rabbit:
+      enabled: false

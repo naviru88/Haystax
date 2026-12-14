@@ -2,13 +2,16 @@ spring:
   jpa:
     show-sql: false
 
+  rabbitmq:
+    # Read the full AMQP URL (CloudAMQP) from Render's environment
+    addresses: ${HAYSTAX_RABBITMQ_URL}
+
 logging:
   level:
     com.haystax: INFO
     org.hibernate: WARN
     root: WARN
 
-# Disable RabbitMQ health indicator — no RabbitMQ in prod (Render)
 management:
   endpoint:
     health:
@@ -17,4 +20,4 @@ management:
       show-details: always
   health:
     rabbit:
-      enabled: false
+      enabled: true

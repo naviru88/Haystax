@@ -3,14 +3,8 @@ spring:
     show-sql: false
 
   rabbitmq:
-    # Read the full AMQP URL (CloudAMQP) from Render's environment.
-    # CloudAMQP URLs use amqps:// so SSL is auto-enabled.
-    addresses: ${HAYSTAX_RABBITMQ_URL}
+    uris: ${HAYSTAX_RABBITMQ_URL}
 
-# RabbitMQConfig is gated on engagement.event-bus=rabbit.
-# Without this, RabbitMQConfig is skipped, the exchange/queue are never
-# declared, and MessagingService's publish throws -> 500 on
-# POST /api/engagement/messages.
 engagement:
   event-bus: rabbit
 

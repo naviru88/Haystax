@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { environment } from '../../../../environments/environment';
 import { TenancyRequest, CreateTenancyPayload } from '../../../core/models/tenancy.model';
-import { DirectMessage, SendMessagePayload } from '../../../core/models/message.model';
+import { DirectMessage, SendMessagePayload, ConversationSummary, MessagingContact } from '../../../core/models/message.model';
 import { NotificationItem } from '../../../core/models/notification.model';
 import { ReviewItem, ReviewCreateRequest, ReviewUpdateRequest, AnalyticsSummary, PageResponse } from '../../../core/models/review.model';
 
@@ -70,6 +70,24 @@ export class EngagementApiService {
 
   // --- Direct Messages & Conversations ---
 
+  public getConversations(): Observable<ConversationSummary[]> {
+    return this.http.get<ConversationSummary[]>(`${this.baseUrl}/conversations`, {
+      headers: this.getAuthHeaders()
+    });
+  }
+
+  public getContacts(): Observable<MessagingContact[]> {
+    return this.http.get<MessagingContact[]>(`${this.baseUrl}/conversations/contacts`, {
+      headers: this.getAuthHeaders()
+    });
+  }
+
+  public startConversation(payload: { listingId?: string; recipientId?: string }): Observable<ConversationSummary> {
+    return this.http.post<ConversationSummary>(`${this.baseUrl}/conversations`, payload, {
+      headers: this.getAuthHeaders()
+    });
+  }
+
   public getMessages(conversationId: string, page = 0, size = 20): Observable<PageResponse<DirectMessage>> {
     const params = new HttpParams()
       .set('conversationId', conversationId)
@@ -106,6 +124,12 @@ export class EngagementApiService {
 
   public markNotificationRead(notificationId: string): Observable<NotificationItem> {
     return this.http.post<NotificationItem>(`${this.baseUrl}/notifications/${notificationId}/read`, {}, {
+      headers: this.getAuthHeaders()
+    });
+  }
+
+  public markAllNotificationsRead(): Observable<{ markedCount: number }> {
+    return this.http.post<{ markedCount: number }>(`${this.baseUrl}/notifications/read-all`, {}, {
       headers: this.getAuthHeaders()
     });
   }

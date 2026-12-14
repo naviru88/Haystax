@@ -92,9 +92,14 @@
       </div>
 
       <div class="flex items-center gap-2">
-        <button class="p-2 rounded-lg hover:bg-gray-100 transition-colors" aria-label="Notifications">
+        <a
+          routerLink="/messages"
+          [queryParams]="{ tab: 'notifications' }"
+          class="p-2 rounded-lg hover:bg-gray-100 transition-colors inline-flex items-center justify-center"
+          aria-label="Notifications"
+          title="Site notifications">
           <ng-icon name="heroBell" size="20" />
-        </button>
+        </a>
         <div class="flex items-center gap-2">
           <ng-icon name="heroUserCircle" size="32" class="text-gray-400" />
           <div class="text-sm">

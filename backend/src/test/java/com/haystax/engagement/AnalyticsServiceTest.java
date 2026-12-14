@@ -88,6 +88,14 @@ class AnalyticsServiceTest {
     }
 
     @Test
+    void rejectsEndDateBeforeStartDate() {
+        currentUser.set(OWNER_ID, "OWNER");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.getAnalyticsSummary(LISTING_ID, LocalDate.of(2026, 2, 10), LocalDate.of(2026, 2, 1)));
+    }
+
+    @Test
     void returnsExistingSummaryIfComputed() {
         currentUser.set(OWNER_ID, "OWNER");
 

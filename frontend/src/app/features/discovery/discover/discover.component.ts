@@ -6,6 +6,7 @@ import {
   OnDestroy,
   PLATFORM_ID,
   ViewChild,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -14,6 +15,7 @@ import {
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
+import type * as LeafletNS from 'leaflet';
 import { DiscoveryApiService } from '../services/discovery-api.service';
 import { HttpDiscoveryApiService } from '../services/http-discovery-api.service';
 import { DiscoveryView, Listing, SearchFilters } from '../models/listing.model';
@@ -23,13 +25,17 @@ import { ListingCardComponent } from '../../../shared/components/listing-card/li
 import { StateViewComponent } from '../../../shared/components/state-view/state-view.component';
 import { FilterBarComponent } from './filter-bar/filter-bar.component';
 import { ListingToggleComponent } from './listing-toggle/listing-toggle.component';
-import { GoogleMap, MapMarker } from '@angular/google-maps';
 
 type LocationState = 'idle' | 'requesting' | 'active' | 'denied' | 'error';
 
+interface LatLngLiteral {
+  lat: number;
+  lng: number;
+}
+
 interface MapMarkerData {
   id: string;
-  position: google.maps.LatLngLiteral;
+  position: LatLngLiteral;
   title: string;
 }
 
@@ -41,8 +47,6 @@ interface MapMarkerData {
     StateViewComponent,
     FilterBarComponent,
     ListingToggleComponent,
-    GoogleMap,
-    MapMarker,
   ],
   templateUrl: './discover.component.html',
 })
@@ -56,18 +60,15 @@ export class DiscoverComponent implements AfterViewInit, OnDestroy {
   private readonly injector = inject(Injector);
 
   // Map — center/zoom are signals so "Near me" can move them
-  readonly center = signal<google.maps.LatLngLiteral>({ lat: 6.9271, lng: 79.8612 }); // Colombo
+  readonly center = signal<LatLngLiteral>({ lat: 6.9271, lng: 79.8612 }); // Colombo
   readonly zoom = signal(12);
 
-  // Google Maps health
-  readonly googleMapsFailed = signal(false);
-  private failureTimer: ReturnType<typeof setTimeout> | null = null;
-  private readonly onMapsFailedEvent = () => this.googleMapsFailed.set(true);
-
-  // Leaflet fallback — loaded lazily only in the browser
+  // OpenStreetMap (Leaflet) — lazy-loaded only in the browser (SSR-safe)
   @ViewChild('osmContainer') osmContainer?: ElementRef<HTMLDivElement>;
-  private leaflet: typeof import('leaflet') | null = null;
-  private leafletMap: import('leaflet').Map | null = null;
+  private L: typeof LeafletNS | null = null;
+  private leafletMap: LeafletNS.Map | null = null;
+  private markerLayer: LeafletNS.LayerGroup | null = null;
+  private initPromise: Promise<void> | null = null;
 
   private readonly pageSize = 12;
   readonly defaultRadiusKm = 2;
@@ -116,7 +117,7 @@ export class DiscoverComponent implements AfterViewInit, OnDestroy {
       .filter(l => l.lat != null && l.lng != null)
       .map(l => ({
         id: l.id,
-        position: { lat: l.lat, lng: l.lng } as google.maps.LatLngLiteral,
+        position: { lat: l.lat, lng: l.lng },
         title: l.title,
       })),
   );
@@ -154,17 +155,8 @@ export class DiscoverComponent implements AfterViewInit, OnDestroy {
       this.load(filters, view, page);
     });
 
-    // Browser-only: listen for Google Maps auth failure and set a timeout
     if (isPlatformBrowser(this.platformId)) {
-      window.addEventListener('google-maps-failed', this.onMapsFailedEvent);
-
-      this.failureTimer = setTimeout(() => {
-        const g = (window as any).google;
-        if (!g?.maps) {
-          console.warn('[GoogleMaps] Script did not load within 6s — falling back to OSM');
-          this.googleMapsFailed.set(true);
-        }
-      }, 6000);
+      afterNextRender(() => void this.initOrRefreshLeaflet());
     }
   }
 
@@ -173,110 +165,135 @@ export class DiscoverComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
-    // When the failure signal flips, build/refresh the Leaflet map.
-    runInInjectionContext(this.injector, () => {
-      effect(() => {
-        if (this.googleMapsFailed()) {
-          setTimeout(() => void this.initOrRefreshLeaflet(), 0);
-        }
-      });
+    void this.initOrRefreshLeaflet();
 
-      // If markers or center change while the fallback is active, refresh it
+    // Refresh markers or center whenever listings or "Near me" changes
+    runInInjectionContext(this.injector, () => {
       effect(() => {
         const _m = this.markers();
         const _c = this.center();
-        if (this.googleMapsFailed() && this.leafletMap) {
+        if (this.leafletMap) {
           this.refreshLeafletMarkers();
-          this.leafletMap.setView([_c.lat, _c.lng], this.zoom());
+          if (this.nearActive() || _m.length === 0) {
+            this.leafletMap.setView([_c.lat, _c.lng], this.zoom());
+          }
         }
       });
     });
   }
 
   ngOnDestroy(): void {
-    if (this.failureTimer) {
-      clearTimeout(this.failureTimer);
-      this.failureTimer = null;
-    }
-    if (isPlatformBrowser(this.platformId)) {
-      window.removeEventListener('google-maps-failed', this.onMapsFailedEvent);
-    }
     if (this.leafletMap) {
       this.leafletMap.remove();
       this.leafletMap = null;
+      this.markerLayer = null;
     }
   }
 
-  // Leaflet fallback (browser only, lazy loaded)
+  // OpenStreetMap (Leaflet)
 
-  private async loadLeafletIfNeeded(): Promise<void> {
-    if (!isPlatformBrowser(this.platformId) || this.leaflet) {
-      return;
+  private async loadLeaflet(): Promise<typeof LeafletNS | null> {
+    if (!isPlatformBrowser(this.platformId)) {
+      return null;
     }
-
-    const L = await import('leaflet');
-
-    delete (L.Icon.Default.prototype as any)._getIconUrl;
-    L.Icon.Default.mergeOptions({
-      iconRetinaUrl: 'assets/leaflet/marker-icon-2x.png',
-      iconUrl: 'assets/leaflet/marker-icon.png',
-      shadowUrl: 'assets/leaflet/marker-shadow.png',
-    });
-
-    this.leaflet = L;
+    if (this.L) {
+      return this.L;
+    }
+    const mod = await import('leaflet');
+    const L = ((mod as unknown as { default?: typeof LeafletNS }).default ?? mod) as typeof LeafletNS;
+    this.L = L;
+    return L;
   }
 
   private async initOrRefreshLeaflet(): Promise<void> {
-    await this.loadLeafletIfNeeded();
-
-    if (!this.leaflet || !this.osmContainer) {
+    if (!isPlatformBrowser(this.platformId) || !this.osmContainer) {
       return;
     }
 
-    const L = this.leaflet;
+    if (this.initPromise) {
+      await this.initPromise;
+      return;
+    }
 
     if (this.leafletMap) {
       this.refreshLeafletMarkers();
-      const c = this.center();
-      this.leafletMap.setView([c.lat, c.lng], this.zoom());
       this.leafletMap.invalidateSize();
       return;
     }
 
-    const c = this.center();
-    this.leafletMap = L.map(this.osmContainer.nativeElement, {
-      center: [c.lat, c.lng],
-      zoom: this.zoom(),
+    this.initPromise = (async () => {
+      const L = await this.loadLeaflet();
+      if (!L || !this.osmContainer || this.leafletMap) {
+        return;
+      }
+
+      const c = this.center();
+      this.leafletMap = L.map(this.osmContainer.nativeElement, {
+        center: [c.lat, c.lng],
+        zoom: this.zoom(),
+        zoomControl: true,
+        scrollWheelZoom: false,
+        attributionControl: true,
+      });
+
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution:
+          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      }).addTo(this.leafletMap);
+
+      this.markerLayer = L.layerGroup().addTo(this.leafletMap);
+      this.refreshLeafletMarkers();
+      setTimeout(() => this.leafletMap?.invalidateSize(), 0);
+      setTimeout(() => this.leafletMap?.invalidateSize(), 150);
+    })();
+
+    try {
+      await this.initPromise;
+    } finally {
+      this.initPromise = null;
+    }
+  }
+
+  private buildMarkerIcon(L: typeof LeafletNS): LeafletNS.DivIcon {
+    const svg = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="26" height="34" viewBox="0 0 32 42">
+        <path
+          fill="var(--color-primary, #1E6B7A)"
+          stroke="#ffffff"
+          stroke-width="2"
+          d="M16 1 C 8 1 2 7 2 15 C 2 25 16 41 16 41 C 16 41 30 25 30 15 C 30 7 24 1 16 1 Z"
+        />
+        <circle cx="16" cy="15" r="5" fill="#ffffff"/>
+      </svg>
+    `;
+    return L.divIcon({
+      html: svg,
+      className: 'haystax-marker',
+      iconSize: [26, 34],
+      iconAnchor: [13, 34],
+      popupAnchor: [0, -30],
     });
-
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(this.leafletMap);
-
-    this.refreshLeafletMarkers();
-    setTimeout(() => this.leafletMap?.invalidateSize(), 50);
   }
 
   private refreshLeafletMarkers(): void {
-    if (!this.leafletMap || !this.leaflet) return;
+    const L = this.L;
+    if (!L || !this.leafletMap || !this.markerLayer) return;
 
-    const L = this.leaflet;
+    this.markerLayer.clearLayers();
 
-    this.leafletMap.eachLayer((layer) => {
-      if (layer instanceof L.Marker) {
-        this.leafletMap!.removeLayer(layer);
-      }
-    });
-
-    for (const m of this.markers()) {
-      const marker = L.marker([m.position.lat, m.position.lng]).addTo(this.leafletMap);
-      marker.bindPopup(
-        `<b>${this.escapeHtml(m.title)}</b><br>` +
-        `<a href="/listings/${encodeURIComponent(m.id)}">View details</a>`,
-      );
+    const list = this.markers();
+    for (const m of list) {
+      const marker = L.marker([m.position.lat, m.position.lng], {
+        icon: this.buildMarkerIcon(L),
+      }).addTo(this.markerLayer);
+      marker.bindTooltip(this.escapeHtml(m.title), { direction: 'top' });
       marker.on('click', () => this.onMarkerClick(m.id));
+    }
+
+    if (!this.nearActive() && list.length > 0) {
+      const bounds = L.latLngBounds(list.map(m => [m.position.lat, m.position.lng] as [number, number]));
+      this.leafletMap.fitBounds(bounds, { padding: [12, 12], maxZoom: 13 });
     }
   }
 

@@ -3,6 +3,8 @@ package com.haystax.security;
 import com.haystax.config.JwtConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -36,30 +38,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-/**
- * Verifies Supabase-issued JWTs and extracts the subject.
- * <p>
- * Supabase has two token-signing modes and this service supports both:
- * <ul>
- *   <li><b>Asymmetric (ES256 / RS256)</b> — the current default for new projects. Access
- *       tokens are signed with a private key held by Supabase and verified here with the
- *       matching public key published at
- *       {@code {project-url}/auth/v1/.well-known/jwks.json}. No shared secret exists, which
- *       is why an HS256-only verifier rejects every real token with a 401.</li>
- *   <li><b>Legacy symmetric (HS256)</b> — {@code HAYSTAX_JWT_SECRET} shared secret, kept for
- *       older projects and for the unit tests that sign their own tokens.</li>
- * </ul>
- * The algorithm is taken from the token header, never assumed.
- * <p>
- * Required claims (decision D-JWT): valid signature, not expired, {@code aud} =
- * {@code authenticated}, {@code sub} = a user UUID. Role flags ({@code is_owner} /
- * {@code is_admin}) are read for the security filter's authorities ONLY — the owner slice
- * never decides roles from token claims; it always loads {@code public.profiles} by subject
- * (decision D-ROLES).
- * <p>
- * Verification uses the JDK only (Mac / Signature / KeyFactory) — no extra library, so no
- * shared {@code pom.xml} change was needed.
- */
 @Service
 public class JwtService {
 
@@ -69,19 +47,19 @@ public class JwtService {
     private static final String HS_ALG = "HmacSHA256";
     private static final String EXPECTED_AUD = "authenticated";
 
-    /** How long a fetched JWKS is trusted before it is fetched again. */
     private static final Duration JWKS_TTL = Duration.ofMinutes(10);
-    /** Minimum gap between fetches, so an unknown {@code kid} cannot trigger a request storm. */
     private static final Duration JWKS_MIN_INTERVAL = Duration.ofSeconds(30);
 
     private final JwtConfig config;
 
     private final HttpClient http = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(5))
+            // Force HTTP/1.1: HTTP/2 upgrades add ~1.5s of TLS negotiation on WSL2
+            // per request (verified against JwksTest.java: HTTP/1.1=1576ms, default=unknown).
+            .version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(Duration.ofSeconds(15))
             .followRedirects(HttpClient.Redirect.NORMAL)
             .build();
 
-    /** kid → public key. Replaced wholesale on refresh, never mutated. */
     private volatile Map<String, PublicKey> jwks = Map.of();
     private volatile Instant jwksFetchedAt = Instant.EPOCH;
     private volatile Instant jwksLastAttempt = Instant.EPOCH;
@@ -89,6 +67,34 @@ public class JwtService {
 
     public JwtService(JwtConfig config) {
         this.config = config;
+    }
+
+    /**
+     * Preload JWKS when Spring Boot is ready. Fires ~40s after boot, well before
+     * any user can complete a real login. Runs on a virtual thread so startup
+     * is not blocked if Supabase is temporarily unreachable.
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    public void preloadJwks() {
+        Thread.ofVirtual().start(() -> {
+            try {
+                String url = resolvedJwksUrl();
+                if (url == null) {
+                    log.info("JWKS preload skipped: no Supabase project URL configured");
+                    return;
+                }
+                Map<String, PublicKey> fetched = fetchJwks(url);
+                if (!fetched.isEmpty()) {
+                    jwks = Map.copyOf(fetched);
+                    jwksFetchedAt = Instant.now();
+                    log.info("JWKS preloaded: {} key(s) from {}", fetched.size(), url);
+                } else {
+                    log.warn("JWKS preload returned 0 keys from {}", url);
+                }
+            } catch (Exception e) {
+                log.warn("JWKS preload failed (will retry on first login): {}", e.getMessage());
+            }
+        });
     }
 
     public String getIssuer() {
@@ -99,11 +105,6 @@ public class JwtService {
         return extractClaims(token).map(JwtClaims::subject);
     }
 
-    /**
-     * @return claims only when the token is structurally valid, correctly signed by the
-     *         algorithm named in its header, not expired, has {@code aud} =
-     *         {@code authenticated} and a UUID {@code sub}.
-     */
     public Optional<JwtClaims> extractClaims(String token) {
         try {
             if (token == null || token.isBlank()) {
@@ -159,9 +160,6 @@ public class JwtService {
         }
     }
 
-    // ---------------------------------------------------------------- signature checks
-
-    /** Dispatches on the header {@code alg} — the token decides, not a server default. */
     private boolean isSignatureValid(String alg, String kid, String signingInput, byte[] signature) {
         return switch (alg) {
             case "HS256" -> verifyHmac(signingInput, signature);
@@ -174,7 +172,6 @@ public class JwtService {
         };
     }
 
-    /** Legacy shared-secret path (D-JWT). Constant-time compare. */
     private boolean verifyHmac(String signingInput, byte[] signature) {
         String secret = config.getSecret();
         if (secret == null || secret.isBlank()) {
@@ -188,15 +185,10 @@ public class JwtService {
         }
     }
 
-    /**
-     * Verifies against the public keys published in the project's JWKS. On an unknown
-     * {@code kid} the cache is refreshed once (rate-limited), which is what makes key
-     * rotation work without a restart.
-     */
     private boolean verifyWithJwks(String jdkAlgorithm, String kid,
                                    String signingInput, byte[] signature) {
         byte[] toVerify = "SHA256withECDSA".equals(jdkAlgorithm)
-                ? joseEcdsaToDer(signature)   // JOSE packs R||S, the JDK expects DER
+                ? joseEcdsaToDer(signature)
                 : signature;
 
         for (PublicKey key : candidateKeys(kid)) {
@@ -214,11 +206,6 @@ public class JwtService {
         return false;
     }
 
-    /**
-     * Keys to try for a token. A known {@code kid} short-circuits to one key; a blank or
-     * unknown {@code kid} falls back to trying every published key (a project usually has
-     * exactly one).
-     */
     private List<PublicKey> candidateKeys(String kid) {
         Map<String, PublicKey> keys = jwks;
 
@@ -227,7 +214,6 @@ public class JwtService {
             return List.of(exact);
         }
 
-        // Unknown kid, empty cache, or stale cache: refresh (rate-limited) and retry.
         keys = refreshJwksIfAllowed();
         if (!kid.isBlank()) {
             PublicKey refreshed = keys.get(kid);
@@ -238,13 +224,11 @@ public class JwtService {
         return new ArrayList<>(keys.values());
     }
 
-    // ---------------------------------------------------------------- JWKS cache
-
     private Map<String, PublicKey> refreshJwksIfAllowed() {
         Instant now = Instant.now();
         if (now.isBefore(jwksLastAttempt.plus(JWKS_MIN_INTERVAL))
                 && now.isBefore(jwksFetchedAt.plus(JWKS_TTL))) {
-            return jwks;   // too soon to ask again, and what we have is not stale yet
+            return jwks;
         }
 
         synchronized (this) {
@@ -278,7 +262,7 @@ public class JwtService {
 
     private Map<String, PublicKey> fetchJwks(String url) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                .timeout(Duration.ofSeconds(5))
+                .timeout(Duration.ofSeconds(15))
                 .header("Accept", "application/json")
                 .GET()
                 .build();
@@ -306,7 +290,6 @@ public class JwtService {
         return parsed;
     }
 
-    /** Builds an EC or RSA public key from a JWK. Unsupported key types are skipped. */
     private PublicKey toPublicKey(JsonNode jwk) {
         try {
             String kty = jwk.path("kty").asText("");
@@ -343,10 +326,6 @@ public class JwtService {
         }
     }
 
-    /**
-     * {@code haystax.jwt.jwks-url} when set explicitly, otherwise derived from the Supabase
-     * project URL. Returns {@code null} when neither is configured (local/offline runs).
-     */
     private String resolvedJwksUrl() {
         String explicit = config.getJwksUrl();
         if (explicit != null && explicit.startsWith("http")) {
@@ -354,8 +333,6 @@ public class JwtService {
         }
         String project = config.getProjectUrl();
         if (project == null || project.isBlank()) {
-            // Belt and braces: works even if the .env property source is not visible to
-            // application.yml placeholder resolution.
             project = firstNonBlank(System.getenv("SUPABASE_URL"),
                     System.getenv("HAYSTAX_SUPABASE_URL"));
         }
@@ -382,18 +359,10 @@ public class JwtService {
         return null;
     }
 
-    // ---------------------------------------------------------------- crypto helpers
-
-    /**
-     * JOSE ECDSA signatures are the fixed-width concatenation {@code R || S}; Java's
-     * {@link Signature} expects the ASN.1 {@code SEQUENCE { INTEGER r, INTEGER s }} encoding.
-     * Without this conversion every ES256 verification fails.
-     */
     static byte[] joseEcdsaToDer(byte[] jose) {
         if (jose == null || jose.length == 0) {
             return new byte[0];
         }
-        // 64 bytes = P-256 R||S. Anything else is assumed to be DER already.
         if (jose.length != 64) {
             return jose;
         }
@@ -401,8 +370,8 @@ public class JwtService {
         byte[] s = derInteger(Arrays.copyOfRange(jose, 32, 64));
 
         byte[] der = new byte[2 + r.length + s.length];
-        der[0] = 0x30;                                  // SEQUENCE
-        der[1] = (byte) (r.length + s.length);          // < 128, so a single length byte
+        der[0] = 0x30;
+        der[1] = (byte) (r.length + s.length);
         System.arraycopy(r, 0, der, 2, r.length);
         System.arraycopy(s, 0, der, 2 + r.length, s.length);
         return der;
@@ -414,11 +383,11 @@ public class JwtService {
             offset++;
         }
         byte[] magnitude = Arrays.copyOfRange(unsigned, offset, unsigned.length);
-        boolean negativeIfUnsigned = (magnitude[0] & 0x80) != 0;   // needs a 0x00 prefix
+        boolean negativeIfUnsigned = (magnitude[0] & 0x80) != 0;
 
         int length = magnitude.length + (negativeIfUnsigned ? 1 : 0);
         byte[] out = new byte[2 + length];
-        out[0] = 0x02;                                  // INTEGER
+        out[0] = 0x02;
         out[1] = (byte) length;
         int pos = 2;
         if (negativeIfUnsigned) {
@@ -434,7 +403,6 @@ public class JwtService {
         return mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** {@code aud} is a string in Supabase tokens but an array is legal JWT. */
     private static boolean hasExpectedAudience(JsonNode payload) {
         JsonNode aud = payload.path("aud");
         if (aud.isArray()) {

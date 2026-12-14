@@ -13,26 +13,11 @@ import { PageHeaderComponent } from '../../../shared/components/page-header/page
 import { SkeletonCardComponent } from '../../../shared/components/skeleton-card/skeleton-card.component';
 import { StateViewComponent } from '../../../shared/components/state-view/state-view.component';
 
-/**
- * Listing Editor — W3-C3 [MOWN-01][MOWN-03][MOWN-04].
- * Routes /owner/listings/new (create) and /owner/listings/:id (edit). Page state:
- * loading | ready | notFound | forbidden | suspended | readOnly | error.
- *
- * - The form has EXACTLY the contract controls; owner_id and status do not exist in the
- *   form or the payload (server-decided). [AGENTS-W3 W3-C3.3]
- * - Server 422 fieldErrors map onto matching controls; unknown fields go to a form-level list.
- * - Photos (edit mode only): client pre-checks per D-LIMITS (jpeg/png/webp, ≤5MB, ≤10),
- *   upload shows progress % then success/error, delete asks for confirmation, thumbnails via
- *   getPhotoBlob -> object URLs (revoked on destroy), is_approved shown as a read-only badge.
- * - Publish (draft/paused only): saves pending edits first, then publishListing; 422 shows
- *   the readable "Missing…" list. removed/suspended modes disable the whole form.
- * [AGENTS-W3 W3-C3][page contract §7]
- */
 export type EditorState = 'loading' | 'ready' | 'notFound' | 'forbidden' | 'suspended' | 'readOnly' | 'error';
 
-export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;      // D-LIMITS
-export const MAX_PHOTOS = 10;                          // D-LIMITS
-export const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']; // D-LIMITS
+export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+export const MAX_PHOTOS = 10;
+export const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 @Component({
   selector: 'app-listing-editor',
@@ -49,13 +34,12 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
   readonly isNew = signal(false);
   readonly listingId = signal<string | null>(null);
 
-  /** Server-decided profile; only used to gate suspended/read-only display. */
   readonly me = signal<OwnerUser | undefined>(undefined);
   readonly listing = signal<OwnerListing | undefined>(undefined);
   readonly amenities = signal<Amenity[]>([]);
 
   readonly errorMessage = signal('');
-  readonly formError = signal<string[]>([]);           // form-level 422 messages (unknown fields)
+  readonly formError = signal<string[]>([]);
 
   readonly saving = signal(false);
   readonly savedAt = signal<string | null>(null);
@@ -65,7 +49,6 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
   readonly publishMissing = signal<string[]>([]);
   readonly publishMessage = signal<string | null>(null);
 
-  // Photo upload state per file in flight.
   readonly uploads = signal<Record<string, { percent: number; error: string | null; done: ListingPhoto | null }>>({});
   readonly deleteTarget = signal<ListingPhoto | null>(null);
   readonly deleting = signal(false);
@@ -116,13 +99,11 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
 
   async ngOnInit(): Promise<void> {
     const raw = this.route.snapshot.paramMap.get('id');
-    if (raw === 'new') {
+    // If the route is 'new' or empty, we are in create mode
+    if (raw === 'new' || !raw) {
       this.isNew.set(true);
       this.state.set('ready');
-      return;
-    }
-    if (!raw) {
-      this.notFoundState();
+      await this.loadAmenities();
       return;
     }
     this.listingId.set(raw);
@@ -141,21 +122,20 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
       this.listing.set(listing);
 
       if (!me.is_owner && !me.is_suspended) {
-        this.state.set('forbidden');          // guard normally redirects first
+        this.state.set('forbidden');
         return;
       }
 
-      // Populate the form in every allowed state so read-only modes still show the data.
       await this.loadAmenities();
       this.populateForm(listing);
 
       if (me.is_suspended) {
-        this.form.disable();                  // whole form disabled + banner [W3-C3.7]
+        this.form.disable();
         this.state.set('suspended');
         return;
       }
       if (listing.status === 'removed') {
-        this.form.disable();                  // whole form disabled + moderation_note [W3-C3.7]
+        this.form.disable();
         this.state.set('readOnly');
         return;
       }
@@ -178,15 +158,25 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
     this.errorMessage.set('');
   }
 
-  private async loadAmenities(): Promise<void> {
-    try {
-      this.amenities.set(await this.api.listAmenities());
-    } catch {
-      this.amenities.set([]);   // optional for the form; server still validates ids
+  private syncAmenityControls(list: Amenity[], selectedIds: ReadonlySet<string> = new Set()): void {
+    const amenityArr = this.form.get('amenity_ids') as FormArray;
+    amenityArr.clear();
+    for (const a of list) {
+      amenityArr.push(this.fb.control(selectedIds.has(a.id)));
     }
   }
 
-  /** Map an existing listing onto the form (edit mode). */
+  private async loadAmenities(): Promise<void> {
+    try {
+      const list = await this.api.listAmenities();
+      this.syncAmenityControls(list);
+      this.amenities.set(list);
+    } catch {
+      this.syncAmenityControls([]);
+      this.amenities.set([]);
+    }
+  }
+
   private populateForm(l: OwnerListing): void {
     this.form.patchValue({
       title: l.title,
@@ -205,10 +195,7 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
       available_slots: l.available_slots,
     });
 
-    const amenityArr = this.form.get('amenity_ids') as FormArray;
-    amenityArr.clear();
-    const selected = new Set(l.amenities.map(a => a.id));
-    for (const a of this.amenities()) amenityArr.push(this.fb.control(selected.has(a.id)));
+    this.syncAmenityControls(this.amenities(), new Set(l.amenities.map(a => a.id)));
 
     const rulesArr = this.form.get('rules') as FormArray;
     rulesArr.clear();
@@ -232,7 +219,6 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
     (this.form.get('rules') as FormArray).removeAt(i);
   }
 
-  /** Cross-field: 0 <= available_slots <= total_slots. [W3-C3.3] */
   private slotsRangeValidator(g: AbstractControl): ValidationErrors | null {
     const total = g.get('total_slots')?.value;
     const available = g.get('available_slots')?.value;
@@ -247,7 +233,6 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
     return null;
   }
 
-  /** The write payload. owner_id and status NEVER appear here. [AGENTS-W3 W3-C3.3] */
   buildPayload(): ListingWrite {
     const v = this.form.getRawValue() as {
       title: string; description: string; address_line_1: string; address_line_2: string;
@@ -282,7 +267,6 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
     };
   }
 
-  /** Map a server 422 onto controls or a form-level list. [W3-C3.3] */
   private applyFieldErrors(fieldErrors: ApiError['fieldErrors']): void {
     const mapped: string[] = [];
     for (const fe of fieldErrors) {
@@ -312,7 +296,7 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
         : await this.api.updateListing(this.listingId()!, payload);
       this.savedAt.set(new Date().toISOString());
       if (this.isNew()) {
-        await this.router.navigate(['/owner/listings', saved.id]);   // create → edit mode
+        await this.router.navigate(['/owner', saved.id]);
       }
       return saved;
     } catch (err) {
@@ -334,7 +318,6 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
     await this.save();
   }
 
-  /** Publish: save pending edits first, then publishListing. [W3-C3.6] */
   async submitForPublication(): Promise<void> {
     if (this.publishSaving()) return;
     this.publishMissing.set([]);
@@ -342,7 +325,7 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
 
     if (this.form.dirty || this.form.touched) {
       const saved = await this.save();
-      if (!saved) return;                       // validation failed → user fixes fields
+      if (!saved) return;
       this.listing.set(saved);
     }
 
@@ -367,7 +350,6 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
     }
   }
 
-  /** Unsaved-change protection: confirm before leaving a dirty form. [W3-C3.4] */
   onLeave(): void {
     if (this.form.dirty && !this.saving()) {
       this.dirtyLeaving.set(true);
@@ -381,7 +363,6 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
     void this.router.navigate(['/owner/dashboard']);
   }
 
-  // ---------- Photos (edit mode only; create first, then upload) ----------
   isReadOnly(): boolean {
     return this.state() === 'suspended' || this.state() === 'readOnly';
   }
@@ -395,11 +376,10 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
     return this.listing()?.photos.length ?? 0;
   }
 
-  /** Client-side pre-checks per D-LIMITS with visible messages. [W3-C3.5] */
   onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
-    input.value = '';                        // allow re-selecting the same file
+    input.value = '';
     if (!file) return;
     const listingId = this.listingId();
     if (!listingId) return;
@@ -489,7 +469,6 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
     }
   }
 
-  // ---------- Thumbnails (D-PHOTOVIEW) ----------
   async loadThumbnails(photos: ListingPhoto[]): Promise<void> {
     const next = { ...this.thumbnails() };
     for (const p of photos) {
@@ -525,7 +504,6 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
     this.thumbnails.set({});
   }
 
-  // ---------- Display helpers ----------
   statusLabel(s: OwnerListing['status']): string {
     switch (s) {
       case 'draft': return 'Draft';

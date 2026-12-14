@@ -73,13 +73,6 @@ export const routes: Routes = [
             m => m.BookingComponent
           ),
       },
-      {
-        path: 'reviews',
-        loadComponent: () =>
-          import('./features/engagement/reviews/reviews.component').then(
-            m => m.ReviewsComponent
-          ),
-      },
     ],
   },
   // Unknown URL → the public discovery front door.

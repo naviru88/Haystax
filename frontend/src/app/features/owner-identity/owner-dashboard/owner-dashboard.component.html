@@ -46,7 +46,7 @@
         title="No listings yet"
         message="Create your first listing to start renting out rooms." />
       <div class="mt-5 text-center">
-        <a routerLink="/owner/listings/new" class="btn-primary">Create your first listing</a>
+        <a routerLink="/owner/new" class="btn-primary">Create your first listing</a>
       </div>
     }
   }
@@ -129,7 +129,7 @@
     <div class="flex items-center justify-between mb-4">
       <h2 class="text-lg font-semibold text-gray-900">My listings</h2>
       @if (!isSuspended()) {
-        <a routerLink="/owner/listings/new" class="btn-primary">Add listing</a>
+        <a routerLink="/owner/new" class="btn-primary">Add listing</a>
       }
     </div>
 
@@ -200,11 +200,11 @@
                         </button>
                       }
                       @if (l.status === 'removed') {
-                        <a routerLink="/owner/listings/{{ l.id }}" class="btn-outline !px-3 !py-1 text-xs">
+                        <a routerLink="/owner/{{ l.id }}" class="btn-outline !px-3 !py-1 text-xs">
                           View
                         </a>
                       } @else {
-                        <a routerLink="/owner/listings/{{ l.id }}" class="btn-outline !px-3 !py-1 text-xs">
+                        <a routerLink="/owner/{{ l.id }}" class="btn-outline !px-3 !py-1 text-xs">
                           Edit
                         </a>
                       }
@@ -261,9 +261,9 @@
                   </button>
                 }
                 @if (l.status === 'removed') {
-                  <a routerLink="/owner/listings/{{ l.id }}" class="btn-outline !px-3 !py-1 text-xs">View</a>
+                  <a routerLink="/owner/{{ l.id }}" class="btn-outline !px-3 !py-1 text-xs">View</a>
                 } @else {
-                  <a routerLink="/owner/listings/{{ l.id }}" class="btn-outline !px-3 !py-1 text-xs">Edit</a>
+                  <a routerLink="/owner/{{ l.id }}" class="btn-outline !px-3 !py-1 text-xs">Edit</a>
                 }
               </div>
             }

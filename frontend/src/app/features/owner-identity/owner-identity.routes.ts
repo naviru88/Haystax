@@ -26,14 +26,16 @@ export const ownerIdentityRoutes: Routes = [
         loadComponent: () =>
           import('./owner-required/owner-required.component').then(m => m.OwnerRequiredComponent),
       },
+      // 1. Explicit 'new' route comes FIRST
       {
-        path: 'listings/new',
+        path: 'new',
         canActivate: [authGuard, ownerGuard],
         loadComponent: () =>
           import('./listing-editor/listing-editor.component').then(m => m.ListingEditorComponent),
       },
+      // 2. Dynamic ':id' route comes SECOND
       {
-        path: 'listings/:id',
+        path: ':id',
         canActivate: [authGuard, ownerGuard],
         loadComponent: () =>
           import('./listing-editor/listing-editor.component').then(m => m.ListingEditorComponent),

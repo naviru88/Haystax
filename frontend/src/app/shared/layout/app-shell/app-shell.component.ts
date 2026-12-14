@@ -23,7 +23,7 @@ interface NavItem {
   label: string;
   route: string;
   icon: string;
-  capability: 'public' | 'owner' | 'admin' | 'tenant';
+  capability: 'public' | 'authenticated' | 'owner' | 'admin' | 'tenant';
 }
 
 /** What the topbar shows; derived from GET /api/owner/auth/me, never from the token. */
@@ -60,9 +60,8 @@ export class AppShellComponent {
   private readonly router = inject(Router);
 
   /**
-   * Real roles, resolved once on shell creation. The shell only renders behind authGuard,
-   * so a session already exists; if /auth/me fails (backend down, mock quirks) we keep the
-   * guest placeholder rather than hiding the whole UI.
+   * Real roles, resolved once on shell creation. If /auth/me fails (backend down, mock quirks)
+   * we keep the guest placeholder rather than hiding the whole UI.
    */
   readonly currentUser = signal<ShellUser>({
     displayName: 'Guest',
@@ -72,14 +71,13 @@ export class AppShellComponent {
   });
 
   readonly navItems: NavItem[] = [
-    { label: 'Home',            route: '/discover',             icon: 'heroHome',                capability: 'public' },
-    { label: 'Owner Dashboard', route: '/owner/dashboard',      icon: 'heroBuildingOffice2',     capability: 'owner' },
-    { label: 'Add Listing',     route: '/owner/listings/new',   icon: 'heroPlusCircle',          capability: 'owner' },
-    { label: 'Bookings',        route: '/booking',              icon: 'heroHome',                capability: 'tenant' },
-    { label: 'Messages',        route: '/messages',             icon: 'heroChatBubbleLeftRight', capability: 'tenant' },
-    { label: 'Reviews',         route: '/reviews',              icon: 'heroBuildingOffice2',     capability: 'public' },
-    { label: 'Analytics',       route: '/analytics',            icon: 'heroChartBar',            capability: 'owner' },
-    { label: 'Admin Panel',     route: '/admin',                icon: 'heroShieldCheck',         capability: 'admin' },
+    { label: 'Home',            route: '/discover',        icon: 'heroHome',                capability: 'public' },
+    { label: 'Owner Dashboard', route: '/owner/dashboard', icon: 'heroBuildingOffice2',     capability: 'owner' },
+    { label: 'Add Listing',     route: '/owner/new',       icon: 'heroPlusCircle',          capability: 'owner' },
+    { label: 'Bookings',        route: '/booking',         icon: 'heroHome',                capability: 'tenant' },
+    { label: 'Messages',        route: '/messages',        icon: 'heroChatBubbleLeftRight', capability: 'authenticated' },
+    { label: 'Analytics',       route: '/analytics',       icon: 'heroChartBar',            capability: 'owner' },
+    { label: 'Admin Panel',     route: '/admin',           icon: 'heroShieldCheck',         capability: 'admin' },
   ];
 
   // ---------- Sidebar collapse ----------
@@ -126,11 +124,11 @@ export class AppShellComponent {
     }
   }
 
-  /** Sign out, then return to the front door. Required: guestGuard bounces signed-in users away from /auth/login, so without this there is no way back to the form. */
+  /** Sign out, then return to the front door. */
   async signOut(): Promise<void> {
     try {
       if (environment.useMockApi) {
-        this.api.switchUser('');          // mock-mode sign-out clears the fixture session
+        this.api.switchUser('');
       } else {
         await this.supabase.signOut();
       }
@@ -155,10 +153,11 @@ export class AppShellComponent {
   canSee(item: NavItem): boolean {
     const u = this.currentUser();
     switch (item.capability) {
-      case 'public':  return true;
-      case 'owner':   return u.isOwner;
-      case 'admin':   return u.isAdmin;
-      case 'tenant':  return u.isTenant;
+      case 'public':        return true;
+      case 'authenticated': return u.isOwner || u.isAdmin || u.isTenant;
+      case 'owner':         return u.isOwner;
+      case 'admin':         return u.isAdmin;
+      case 'tenant':        return u.isTenant;
     }
   }
 }

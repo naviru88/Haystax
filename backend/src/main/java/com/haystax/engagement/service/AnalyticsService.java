@@ -51,6 +51,9 @@ public class AnalyticsService {
 
         LocalDate periodStart = from != null ? from : LocalDate.now().minusMonths(1);
         LocalDate periodEnd = to != null ? to : LocalDate.now();
+        if (periodEnd.isBefore(periodStart)) {
+            throw new IllegalArgumentException("End date must be on or after start date.");
+        }
 
         Optional<AnalyticsSummaryEntity> existing = summaryRepository
                 .findByListingIdAndPeriodStartAndPeriodEnd(listingId, periodStart, periodEnd);

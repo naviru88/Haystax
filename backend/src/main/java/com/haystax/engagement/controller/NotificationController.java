@@ -57,6 +57,11 @@ public class NotificationController {
                 notificationService.markRead(notificationId, requireUser())));
     }
 
+    @PostMapping("/read-all")
+    public ResponseEntity<MarkAllReadDto> markAllRead() {
+        return ResponseEntity.ok(new MarkAllReadDto(notificationService.markAllRead(requireUser())));
+    }
+
     private UUID requireUser() {
         UUID id = currentUser.getId();
         if (id == null) throw new SecurityException("Authentication is required");
@@ -64,4 +69,6 @@ public class NotificationController {
     }
 
     public record UnreadCountDto(long unreadCount) { }
+
+    public record MarkAllReadDto(int markedCount) { }
 }

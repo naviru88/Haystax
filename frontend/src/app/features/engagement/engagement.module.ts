@@ -5,7 +5,6 @@ import { RouterModule, Routes } from '@angular/router';
 import { AnalyticsComponent } from './analytics/analytics.component';
 import { BookingComponent } from './booking/booking.component';
 import { MessagingComponent } from './messaging/messaging.component';
-import { ReviewsComponent } from './reviews/reviews.component';
 
 const routes: Routes = [
   { path: '', component: MessagingComponent },
@@ -19,7 +18,6 @@ const routes: Routes = [
     AnalyticsComponent,
     BookingComponent,
     MessagingComponent,
-    ReviewsComponent,
   ],
 })
 export class EngagementModule {}

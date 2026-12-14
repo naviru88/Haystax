@@ -3,12 +3,15 @@ import {
   Component,
   ElementRef,
   OnDestroy,
+  PLATFORM_ID,
   afterNextRender,
   computed,
+  inject,
   input,
   viewChild,
 } from '@angular/core';
-import * as L from 'leaflet';
+import { isPlatformBrowser } from '@angular/common';
+import type * as LeafletNS from 'leaflet';
 
 @Component({
   selector: 'app-location-map',
@@ -52,15 +55,20 @@ export class LocationMapComponent implements AfterViewInit, OnDestroy {
     `https://www.openstreetmap.org/?mlat=${this.lat()}&mlon=${this.lng()}#map=${this.zoom()}/${this.lat()}/${this.lng()}`
   );
 
-  private map: L.Map | null = null;
-  private marker: L.Marker | null = null;
+  private readonly platformId = inject(PLATFORM_ID);
+  private map: LeafletNS.Map | null = null;
+  private marker: LeafletNS.Marker | null = null;
 
   constructor() {
-    afterNextRender(() => this.initMap());
+    if (isPlatformBrowser(this.platformId)) {
+      afterNextRender(() => void this.initMap());
+    }
   }
 
   ngAfterViewInit(): void {
-    if (!this.map) this.initMap();
+    if (isPlatformBrowser(this.platformId) && !this.map) {
+      void this.initMap();
+    }
   }
 
   ngOnDestroy(): void {
@@ -69,7 +77,12 @@ export class LocationMapComponent implements AfterViewInit, OnDestroy {
     this.marker = null;
   }
 
-  private initMap(): void {
+  private async initMap(): Promise<void> {
+    if (!isPlatformBrowser(this.platformId) || this.map) return;
+    const mod = await import('leaflet');
+    const L = ((mod as unknown as { default?: typeof LeafletNS }).default ?? mod) as typeof LeafletNS;
+    if (this.map) return;
+
     const el = this.mapContainer().nativeElement;
     const lat = this.lat();
     const lng = this.lng();
@@ -87,7 +100,7 @@ export class LocationMapComponent implements AfterViewInit, OnDestroy {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(this.map);
 
-    this.marker = L.marker([lat, lng], { icon: this.buildIcon() }).addTo(this.map);
+    this.marker = L.marker([lat, lng], { icon: this.buildIcon(L) }).addTo(this.map);
 
     const popupHtml = this.buildPopupHtml();
     if (popupHtml) {
@@ -102,7 +115,7 @@ export class LocationMapComponent implements AfterViewInit, OnDestroy {
   }
 
   // Custom primary-colored pin (inline SVG — no external image)
-  private buildIcon(): L.DivIcon {
+  private buildIcon(L: typeof LeafletNS): LeafletNS.DivIcon {
     const svg = `
       <svg xmlns="http://www.w3.org/2000/svg" width="32" height="42" viewBox="0 0 32 42">
         <defs>

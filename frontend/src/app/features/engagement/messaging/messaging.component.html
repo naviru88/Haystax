@@ -1,142 +1,231 @@
 <div class="p-6 max-w-7xl mx-auto space-y-6">
 
   <app-page-header
-    title="Communications Center"
-    subtitle="Connect directly with owners, manage active discussions, and check notifications." />
+    title="Messages & Notifications"
+    subtitle="Chat directly with owners and tenants, and review your site notifications." />
+
+  @if (errorMessage()) {
+    <div role="alert" class="rounded-xl bg-destructive-bg text-destructive-text border border-destructive/30 px-4 py-3 text-sm">
+      {{ errorMessage() }}
+    </div>
+  }
 
   <!-- Navigation Tab Pills -->
   <div class="flex gap-2 border-b border-gray-200 pb-2">
     <button
       type="button"
       class="px-4 py-2 rounded-xl text-sm font-semibold transition"
-      [ngClass]="activeTab === 'messages' ? 'bg-primary text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'"
-      (click)="activeTab = 'messages'">
+      [ngClass]="activeTab() === 'messages' ? 'bg-primary text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'"
+      (click)="activeTab.set('messages')">
       Direct Messages
     </button>
     <button
       type="button"
       class="px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2"
-      [ngClass]="activeTab === 'notifications' ? 'bg-primary text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'"
-      (click)="activeTab = 'notifications'">
-      <span>Notifications</span>
-      @if (notifications.length > 0) {
-        <span class="px-2 py-0.5 rounded-full text-xs" [ngClass]="activeTab === 'notifications' ? 'bg-white text-primary' : 'bg-primary text-white'">
-          {{ notifications.length }}
+      [ngClass]="activeTab() === 'notifications' ? 'bg-primary text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'"
+      (click)="activeTab.set('notifications')">
+      <span>Site Notifications</span>
+      @if (unreadNotificationsCount() > 0) {
+        <span class="px-2 py-0.5 rounded-full text-xs"
+              [ngClass]="activeTab() === 'notifications' ? 'bg-white text-primary' : 'bg-primary text-white'">
+          {{ unreadNotificationsCount() }}
         </span>
       }
     </button>
   </div>
 
-  @if (activeTab === 'messages') {
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 h-[600px] bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm">
+  @if (activeTab() === 'messages') {
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-0 h-[600px] bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm">
 
       <!-- Conversation Threads Sidebar -->
       <div class="md:col-span-1 border-r border-gray-200 flex flex-col h-full bg-gray-50/50">
-        <div class="p-4 border-b border-gray-200 bg-white">
+        <div class="p-4 border-b border-gray-200 bg-white flex items-center justify-between gap-2">
           <h2 class="text-sm font-bold text-gray-900">Conversations</h2>
+          <button
+            type="button"
+            (click)="toggleNewChat()"
+            class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-primary/10 text-primary hover:bg-primary/20 transition">
+            {{ showNewChat() ? 'Close' : '+ New chat' }}
+          </button>
         </div>
+
+        @if (showNewChat()) {
+          <div class="p-3 border-b border-gray-200 bg-white space-y-2">
+            <label class="block text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
+              Message a user
+            </label>
+            <div class="flex gap-2">
+              <select
+                [(ngModel)]="selectedContactId"
+                class="flex-1 px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs text-gray-800 bg-white min-w-0">
+                <option value="">Select a user...</option>
+                @for (c of contacts(); track c.id) {
+                  <option [value]="c.id">{{ c.displayName }} ({{ c.role }})</option>
+                }
+              </select>
+              <button
+                type="button"
+                [disabled]="!selectedContactId"
+                (click)="startConversationWithSelectedContact()"
+                class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-primary text-white disabled:opacity-50">
+                Start
+              </button>
+            </div>
+          </div>
+        }
+
         <div class="flex-1 overflow-y-auto divide-y divide-gray-100">
-          @for (thread of threads; track thread.id) {
-            <button
-              type="button"
-              (click)="selectThread(thread)"
-              class="w-full text-left p-4 hover:bg-white transition flex items-start gap-3"
-              [ngClass]="selectedThread.id === thread.id ? 'bg-white border-l-4 border-primary shadow-sm' : ''">
-              <div class="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold shrink-0">
-                {{ thread.name.charAt(0) }}
-              </div>
-              <div class="flex-1 min-w-0">
-                <div class="flex justify-between items-baseline mb-1">
-                  <p class="text-xs font-bold text-gray-900 truncate">{{ thread.name }}</p>
-                  <span class="text-[10px] text-gray-400 shrink-0">{{ thread.lastMessageTime }}</span>
+          @if (loadingThreads()) {
+            <div class="p-4">
+              <app-skeleton-card />
+            </div>
+          } @else if (threads().length === 0) {
+            <div class="p-6 text-center text-xs text-gray-500">
+              No conversations yet. Start a new chat above or click "Send inquiry" on a listing.
+            </div>
+          } @else {
+            @for (thread of threads(); track thread.id) {
+              <button
+                type="button"
+                (click)="selectThread(thread)"
+                class="w-full text-left p-4 hover:bg-white transition flex items-start gap-3"
+                [ngClass]="selectedThread()?.id === thread.id ? 'bg-white border-l-4 border-primary shadow-sm' : ''">
+                <div class="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold shrink-0">
+                  {{ thread.otherParticipantName.charAt(0).toUpperCase() }}
                 </div>
-                <p class="text-xs text-gray-500 truncate">{{ thread.lastMessage }}</p>
-              </div>
-              @if (thread.unreadCount > 0) {
-                <span class="w-2 h-2 rounded-full bg-primary shrink-0 self-center"></span>
-              }
-            </button>
+                <div class="flex-1 min-w-0">
+                  <div class="flex justify-between items-baseline gap-2 mb-0.5">
+                    <p class="text-xs font-bold text-gray-900 truncate">{{ thread.otherParticipantName }}</p>
+                    @if (thread.lastMessageAt) {
+                      <span class="text-[10px] text-gray-400 shrink-0">{{ thread.lastMessageAt | date:'shortTime' }}</span>
+                    }
+                  </div>
+                  @if (thread.listingTitle) {
+                    <p class="text-[11px] text-primary font-medium truncate mb-0.5">{{ thread.listingTitle }}</p>
+                  }
+                  <p class="text-xs text-gray-500 truncate">{{ thread.lastMessage || 'No messages yet' }}</p>
+                </div>
+              </button>
+            }
           }
         </div>
       </div>
 
       <!-- Active Chat Window -->
       <div class="md:col-span-2 flex flex-col h-full bg-white">
-        <!-- Thread Header -->
-        <div class="p-4 border-b border-gray-200 flex items-center justify-between">
-          <div>
-            <h3 class="text-sm font-bold text-gray-900">{{ selectedThread.name }}</h3>
-            <p class="text-xs text-gray-500">{{ selectedThread.role }}</p>
-          </div>
-        </div>
-
-        <!-- Messages stream -->
-        <div class="flex-1 overflow-y-auto p-4 space-y-3">
-          @if (loadingMessages) {
-            <div class="space-y-2">
-              <app-skeleton-card />
+        @if (selectedThread(); as active) {
+          <!-- Thread Header -->
+          <div class="p-4 border-b border-gray-200 flex items-center justify-between">
+            <div class="min-w-0">
+              <h3 class="text-sm font-bold text-gray-900 truncate">{{ active.otherParticipantName }}</h3>
+              <p class="text-xs text-gray-500 truncate">
+                {{ active.otherParticipantRole }}
+                @if (active.listingTitle) { · {{ active.listingTitle }} }
+              </p>
             </div>
-          } @else if (messages.length === 0) {
+          </div>
+
+          <!-- Messages stream -->
+          <div class="flex-1 overflow-y-auto p-4 space-y-3">
+            @if (loadingMessages()) {
+              <div class="space-y-2">
+                <app-skeleton-card />
+              </div>
+            } @else if (messages().length === 0) {
+              <app-state-view
+                kind="empty"
+                title="No messages yet"
+                message="Start the conversation by typing a greeting below." />
+            } @else {
+              @for (msg of messages(); track msg.id) {
+                <div class="flex flex-col" [ngClass]="msg.senderId === currentUserId ? 'items-end' : 'items-start'">
+                  <div
+                    class="max-w-[75%] px-4 py-2.5 rounded-2xl text-xs whitespace-pre-wrap"
+                    [ngClass]="msg.senderId === currentUserId ? 'bg-primary text-white rounded-br-none' : 'bg-gray-100 text-gray-800 rounded-bl-none'">
+                    <p>{{ msg.content }}</p>
+                  </div>
+                  <span class="text-[10px] text-gray-400 mt-1 px-1">
+                    {{ msg.createdAt | date:'shortTime' }}
+                  </span>
+                </div>
+              }
+            }
+          </div>
+
+          <!-- Send input form -->
+          <div class="p-3 border-t border-gray-200 bg-gray-50 flex gap-2">
+            <input
+              type="text"
+              [(ngModel)]="newMessageContent"
+              (keyup.enter)="sendMessage()"
+              [disabled]="sendingMessage()"
+              placeholder="Type your message..."
+              class="flex-1 px-4 py-2 text-xs border border-gray-300 rounded-xl focus:ring-2 focus:ring-primary focus:border-transparent bg-white" />
+            <button
+              type="button"
+              [disabled]="sendingMessage() || !newMessageContent.trim()"
+              (click)="sendMessage()"
+              class="px-4 py-2 bg-primary hover:bg-primary-hover text-white rounded-xl text-xs font-semibold shadow-sm transition disabled:opacity-50">
+              {{ sendingMessage() ? 'Sending...' : 'Send' }}
+            </button>
+          </div>
+        } @else {
+          <div class="flex-1 flex items-center justify-center p-8">
             <app-state-view
               kind="empty"
-              title="No messages yet"
-              message="Start a conversation by typing a greeting below." />
-          } @else {
-            @for (msg of messages; track msg.id) {
-              <div class="flex flex-col" [ngClass]="msg.senderId === currentUserId ? 'items-end' : 'items-start'">
-                <div
-                  class="max-w-[75%] px-4 py-2.5 rounded-2xl text-xs"
-                  [ngClass]="msg.senderId === currentUserId ? 'bg-primary text-white rounded-br-none' : 'bg-gray-100 text-gray-800 rounded-bl-none'">
-                  <p>{{ msg.content }}</p>
-                </div>
-                <span class="text-[10px] text-gray-400 mt-1 px-1">
-                  {{ msg.createdAt | date:'shortTime' }}
-                </span>
-              </div>
-            }
-          }
-        </div>
-
-        <!-- Send input form -->
-        <div class="p-3 border-t border-gray-200 bg-gray-50 flex gap-2">
-          <input
-            type="text"
-            [(ngModel)]="newMessageContent"
-            (keyup.enter)="sendMessage()"
-            placeholder="Type your message..."
-            class="flex-1 px-4 py-2 text-xs border border-gray-300 rounded-xl focus:ring-2 focus:ring-primary focus:border-transparent bg-white" />
-          <button
-            type="button"
-            (click)="sendMessage()"
-            class="px-4 py-2 bg-primary hover:bg-primary-hover text-white rounded-xl text-xs font-semibold shadow-sm transition">
-            Send
-          </button>
-        </div>
+              title="Select a conversation"
+              message="Choose a conversation from the left or start a new chat to message another user." />
+          </div>
+        }
       </div>
     </div>
   }
 
-  @if (activeTab === 'notifications') {
+  @if (activeTab() === 'notifications') {
     <div class="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm">
-      <h2 class="text-lg font-bold text-gray-900 mb-4">Notification Center</h2>
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-lg font-bold text-gray-900">Site Notifications</h2>
+          <p class="text-xs text-gray-500">Updates on booking inquiries, messages, and platform activity.</p>
+        </div>
+        <div class="flex items-center gap-3">
+          @if (unreadNotificationsCount() > 0) {
+            <button
+              type="button"
+              (click)="markAllNotificationsRead()"
+              class="text-xs text-primary font-semibold hover:underline">
+              Mark all as read
+            </button>
+          }
+          <button
+            type="button"
+            (click)="loadNotifications()"
+            class="px-3 py-1.5 rounded-lg text-xs font-medium bg-gray-100 hover:bg-gray-200 text-gray-700 transition">
+            Refresh
+          </button>
+        </div>
+      </div>
 
-      @if (loadingNotifications) {
+      @if (loadingNotifications()) {
         <div class="space-y-3">
           <app-skeleton-card />
         </div>
-      } @else if (notifications.length === 0) {
+      } @else if (notifications().length === 0) {
         <app-state-view
           kind="empty"
           title="No notifications"
-          message="You are all caught up! No unread notifications found." />
+          message="You are all caught up! No site notifications yet." />
       } @else {
         <div class="divide-y divide-gray-100">
-          @for (notif of notifications; track notif.id) {
+          @for (notif of notifications(); track notif.id) {
             <div
               class="py-4 flex items-start justify-between gap-4 transition"
-              [ngClass]="!notif.isRead ? 'bg-primary-50/20 px-3 rounded-xl' : ''">
-              <div>
-                <div class="flex items-center gap-2">
+              [ngClass]="!notif.isRead ? 'bg-primary/5 px-3 rounded-xl' : ''">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  @if (!notif.isRead) {
+                    <span class="w-2 h-2 rounded-full bg-primary shrink-0"></span>
+                  }
                   <h4 class="text-sm font-semibold text-gray-900">{{ notif.title }}</h4>
                   <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-gray-100 text-gray-600">
                     {{ notif.type }}
@@ -148,14 +237,24 @@
                 </small>
               </div>
 
-              @if (!notif.isRead) {
-                <button
-                  type="button"
-                  (click)="markNotificationRead(notif)"
-                  class="text-xs text-primary font-medium hover:underline shrink-0">
-                  Mark as read
-                </button>
-              }
+              <div class="flex items-center gap-3 shrink-0">
+                @if (notif.conversationId) {
+                  <button
+                    type="button"
+                    (click)="openNotificationConversation(notif)"
+                    class="text-xs text-gray-700 font-medium hover:text-primary hover:underline">
+                    Open chat
+                  </button>
+                }
+                @if (!notif.isRead) {
+                  <button
+                    type="button"
+                    (click)="markNotificationRead(notif)"
+                    class="text-xs text-primary font-medium hover:underline">
+                    Mark as read
+                  </button>
+                }
+              </div>
             </div>
           }
         </div>

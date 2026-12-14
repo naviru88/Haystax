@@ -40,6 +40,18 @@ public class NotificationService {
         return notification;
     }
 
+    @Transactional
+    public int markAllRead(UUID recipientId) {
+        List<NotificationEntity> unread = notificationRepository.findByRecipientIdAndReadFalseOrderByCreatedAtDesc(recipientId);
+        OffsetDateTime now = OffsetDateTime.now();
+        for (NotificationEntity n : unread) {
+            n.setRead(true);
+            n.setReadAt(now);
+        }
+        notificationRepository.saveAll(unread);
+        return unread.size();
+    }
+
     public long unreadCount(UUID recipientId) {
         return notificationRepository.countByRecipientIdAndReadFalse(recipientId);
     }

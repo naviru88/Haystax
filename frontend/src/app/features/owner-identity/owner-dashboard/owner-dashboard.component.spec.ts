@@ -117,7 +117,7 @@ describe('OwnerDashboardComponent', () => {
     expect(component.state()).toBe('empty');
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('No listings yet');
-    expect(fixture.nativeElement.querySelector('a[href="/owner/listings/new"]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('a[href="/owner/new"]')).toBeTruthy();
   });
 
   it('shows the error state with a retry button when loading fails', async () => {

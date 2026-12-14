@@ -123,17 +123,21 @@
           }
 
           <div class="mt-4 space-y-2">
-            <button class="btn-primary w-full" [disabled]="l.availableSlots === 0">
+            <!-- Wired up the buttons to navigate to the engagement pages -->
+            <button 
+              class="btn-primary w-full" 
+              [disabled]="l.availableSlots === 0"
+              [routerLink]="['/booking']" 
+              [queryParams]="{ listingId: l.id }">
               Request tenancy
             </button>
-            <button class="btn-outline w-full">
+            <button 
+              class="btn-outline w-full"
+              [routerLink]="['/messages']" 
+              [queryParams]="{ listingId: l.id }">
               Send inquiry
             </button>
           </div>
-
-          <p class="text-xs text-gray-500 mt-3 text-center">
-            Actions enabled in Week 2 integration
-          </p>
         </div>
 
         <!-- Owner -->

@@ -16,6 +16,10 @@ const OWNER: OwnerUser = {
   id: 'o', display_name: 'Kavinda Silva', email: 'kavinda@haystax.lk',
   is_owner: true, is_admin: false, is_suspended: false,
 };
+const ADMIN: OwnerUser = {
+  id: 'a', display_name: 'Admin User', email: 'admin@haystax.lk',
+  is_owner: false, is_admin: true, is_suspended: false,
+};
 
 function setup(me: OwnerUser) {
   const switchUser = vi.fn();
@@ -90,7 +94,20 @@ describe('AppShellComponent', () => {
     ).map(a => a.textContent?.trim());
 
     expect(labels).toContain('Owner Dashboard');
+    expect(labels).toContain('Messages');
     expect(labels).not.toContain('Admin Panel');
+  });
+
+  it('shows the admin panel only to an admin user', async () => {
+    setup(ADMIN);
+    const fixture = await render();
+    const labels = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('a')
+    ).map(a => a.textContent?.trim());
+
+    expect(labels).toContain('Admin Panel');
+    expect(labels).toContain('Messages');
+    expect(labels).not.toContain('Owner Dashboard');
   });
 
   it('signs out of the mock session and returns to the login page', async () => {

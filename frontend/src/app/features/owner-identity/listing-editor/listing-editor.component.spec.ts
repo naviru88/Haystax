@@ -65,14 +65,17 @@ function makeApi(): OwnerApi {
 }
 
 /** Mount in edit mode for the given listing id. */
-async function mount(api: unknown, id = 'l-1', route = `/owner/listings/${id}`): Promise<{
+async function mount(api: unknown, id = 'l-1', route = `/owner/${id}`): Promise<{
   fixture: import('@angular/core/testing').ComponentFixture<ListingEditorComponent>;
   component: ListingEditorComponent;
 }> {
   await TestBed.configureTestingModule({
     imports: [ListingEditorComponent],
     providers: [
-      provideRouter([{ path: 'owner/listings/:id', component: ListingEditorComponent }]),
+      provideRouter([
+        { path: 'owner/new', component: ListingEditorComponent },
+        { path: 'owner/:id', component: ListingEditorComponent },
+      ]),
       provideHttpClient(),
       { provide: OWNER_API, useValue: api },
     ],
@@ -247,18 +250,33 @@ describe('ListingEditorComponent', () => {
     expect(text).toContain('Something else is wrong');
   });
 
+  it('create mode syncs amenity_ids controls and renders amenity labels', async () => {
+    const api = makeApi();
+    const { fixture, component } = await mount(api, 'new', '/owner/new');
+
+    expect(component.isNew()).toBe(true);
+    expect(component.amenities().length).toBe(2);
+    expect(component.form.get('amenity_ids')?.value as boolean[]).toEqual([false, false]);
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Wi-Fi');
+    expect(text).toContain('Parking');
+    const checkboxes = (fixture.nativeElement as HTMLElement).querySelectorAll('div[formArrayName="amenity_ids"] input[type="checkbox"]');
+    expect(checkboxes.length).toBe(2);
+  });
+
   it('create mode navigates to the new listing after createListing', async () => {
     const api = makeApi();
     api.createListing = () => Promise.resolve(listing({ id: 'l-new', title: 'A valid boarding title' }));
 
-    const { component } = await mount(api, 'new', '/owner/listings/new');
+    const { component } = await mount(api, 'new', '/owner/new');
     const router = TestBed.inject(Router);
     const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
     fillValidForm(component);
     await component.saveDraft();
 
-    expect(navigate).toHaveBeenCalledWith(['/owner/listings', 'l-new']);
+    expect(navigate).toHaveBeenCalledWith(['/owner', 'l-new']);
   });
 
   it('edit mode save calls updateListing with the payload and shows success', async () => {
@@ -394,7 +412,7 @@ describe('ListingEditorComponent', () => {
 
     it('upload is disabled in create mode (create first, then upload)', async () => {
       const api = makeApi();
-      const { component } = await mount(api, 'new', '/owner/listings/new');
+      const { component } = await mount(api, 'new', '/owner/new');
       expect(component.canUpload()).toBe(false);
     });
   });

@@ -286,6 +286,31 @@ describe('ListingEditorComponent', () => {
     expect(checkboxes.length).toBe(2);
   });
 
+  it('uses the map picker to set location without coordinate input fields', async () => {
+    const api = makeApi();
+    const { fixture, component } = await mount(api, 'new', '/owner/new');
+
+    component.form.patchValue({
+      title: 'A valid boarding title',
+      description: 'A description',
+      address_line_1: '10 Main St',
+      city: 'Colombo',
+      price_amount: 15000,
+      total_slots: 3,
+      available_slots: 2,
+    });
+    expect(component.form.invalid).toBe(true);
+
+    component.setLocation({ lat: 6.91, lng: 79.87 });
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('#lat')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#lng')).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-location-map')).not.toBeNull();
+    expect(component.form.valid).toBe(true);
+    expect(component.buildPayload().location).toEqual({ lat: 6.91, lng: 79.87 });
+  });
+
   it('create listing can be clicked when invalid to reveal required-field errors', async () => {
     const api = makeApi();
     const createSpy = vi.fn(() => Promise.resolve(listing()));

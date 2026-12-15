@@ -13,6 +13,7 @@ import { ApiError, toApiError } from '../services/api-error';
 import { PageHeaderComponent } from '../../../shared/components/page-header/page-header.component';
 import { SkeletonCardComponent } from '../../../shared/components/skeleton-card/skeleton-card.component';
 import { StateViewComponent } from '../../../shared/components/state-view/state-view.component';
+import { LocationMapComponent } from '../../../shared/components/location-map/location-map.component';
 
 export type EditorState = 'loading' | 'ready' | 'notFound' | 'forbidden' | 'suspended' | 'readOnly' | 'error';
 
@@ -28,7 +29,15 @@ function nonBlank(control: AbstractControl): ValidationErrors | null {
 
 @Component({
   selector: 'app-listing-editor',
-  imports: [ReactiveFormsModule, RouterLink, DatePipe, PageHeaderComponent, SkeletonCardComponent, StateViewComponent],
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    DatePipe,
+    PageHeaderComponent,
+    SkeletonCardComponent,
+    StateViewComponent,
+    LocationMapComponent,
+  ],
   templateUrl: './listing-editor.component.html',
 })
 export class ListingEditorComponent implements OnInit, OnDestroy {
@@ -274,6 +283,30 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
         .map(r => ({ rule_code: r.rule_code, label: r.label, is_allowed: r.is_allowed, notes: r.notes || undefined }))
         .filter(r => r.rule_code && r.label),
     };
+  }
+
+  mapLatitude(): number {
+    return this.form.get('lat')?.value ?? 6.9271;
+  }
+
+  mapLongitude(): number {
+    return this.form.get('lng')?.value ?? 79.8612;
+  }
+
+  hasSelectedLocation(): boolean {
+    return this.form.get('lat')?.value != null && this.form.get('lng')?.value != null;
+  }
+
+  setLocation(location: { lat: number; lng: number }): void {
+    this.form.patchValue({ lat: location.lat, lng: location.lng });
+    this.form.get('lat')?.markAsTouched();
+    this.form.get('lng')?.markAsTouched();
+    this.form.markAsDirty();
+  }
+
+  locationError(): string {
+    return this.errorText(this.c['lat'], 'Select a location on the map.')
+      || this.errorText(this.c['lng'], 'Select a location on the map.');
   }
 
   private applyFieldErrors(fieldErrors: ApiError['fieldErrors']): void {

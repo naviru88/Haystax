@@ -175,25 +175,23 @@
                    placeholder="e.g. Near Nugegoda town"  />
           </div>
 
-          <div>
-            <label for="lat" class="text-xs font-medium text-gray-500 uppercase tracking-wide">
-              Latitude <span class="text-destructive-text">*</span>
+          <div class="md:col-span-2">
+            <label class="text-xs font-medium text-gray-500 uppercase tracking-wide">
+              Property location <span class="text-destructive-text">*</span>
             </label>
-            <input id="lat" formControlName="lat" type="number" step="any" class="form-input w-full mt-1"
-                   placeholder="6.8667"  />
-            @if (errorText(c['lat'], 'Latitude is required for publication.')) {
-              <p class="text-xs text-destructive-text mt-1" role="alert">{{ errorText(c['lat'], 'Latitude is required for publication.') }}</p>
-            }
-          </div>
-
-          <div>
-            <label for="lng" class="text-xs font-medium text-gray-500 uppercase tracking-wide">
-              Longitude <span class="text-destructive-text">*</span>
-            </label>
-            <input id="lng" formControlName="lng" type="number" step="any" class="form-input w-full mt-1"
-                   placeholder="79.9013"  />
-            @if (errorText(c['lng'], 'Longitude is required for publication.')) {
-              <p class="text-xs text-destructive-text mt-1" role="alert">{{ errorText(c['lng'], 'Longitude is required for publication.') }}</p>
+            <p class="text-sm text-gray-500 mt-1 mb-3">
+              Click the map to place the marker, or drag it to the property's location.
+            </p>
+            <app-location-map
+              [lat]="mapLatitude()"
+              [lng]="mapLongitude()"
+              [height]="280"
+              [zoom]="12"
+              [interactive]="true"
+              [hasLocation]="hasSelectedLocation()"
+              (locationSelected)="setLocation($event)" />
+            @if (locationError()) {
+              <p class="text-xs text-destructive-text mt-1" role="alert">{{ locationError() }}</p>
             }
           </div>
 

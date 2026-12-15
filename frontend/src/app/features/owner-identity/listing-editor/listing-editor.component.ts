@@ -20,6 +20,12 @@ export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 export const MAX_PHOTOS = 10;
 export const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
+function nonBlank(control: AbstractControl): ValidationErrors | null {
+  return typeof control.value === 'string' && control.value.trim().length === 0
+    ? { blank: true }
+    : null;
+}
+
 @Component({
   selector: 'app-listing-editor',
   imports: [ReactiveFormsModule, RouterLink, DatePipe, PageHeaderComponent, SkeletonCardComponent, StateViewComponent],
@@ -59,11 +65,11 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
   private uploadId = 0;
 
   readonly form = this.fb.group({
-    title: ['', [Validators.required, Validators.minLength(5), Validators.maxLength(160)]],
-    description: ['', [Validators.required]],
-    address_line_1: ['', [Validators.required]],
+    title: ['', [Validators.required, nonBlank, Validators.minLength(5), Validators.maxLength(160)]],
+    description: ['', [Validators.required, nonBlank]],
+    address_line_1: ['', [Validators.required, nonBlank]],
     address_line_2: [''],
-    city: ['', [Validators.required]],
+    city: ['', [Validators.required, nonBlank]],
     district: [''],
     location_label: [''],
     lat: [null as number | null, [Validators.required, Validators.pattern(/^-?\d+(\.\d+)?$/), Validators.min(-90), Validators.max(90)]],
@@ -280,7 +286,11 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
         this.form.get('lng')?.markAsTouched();
         continue;
       }
-      const fieldName = fe.field.startsWith('location.') ? fe.field.slice('location.'.length) : fe.field;
+      const fieldName = fe.field.startsWith('location.')
+        ? fe.field.slice('location.'.length)
+        : fe.field.replace(/([a-z])([A-Z])/g, '$1_$2')
+          .replace(/([a-zA-Z])([0-9])/g, '$1_$2')
+          .toLowerCase();
       const control = this.form.get(fieldName);
       if (control) {
         control.setErrors({ server: fe.message });
@@ -582,6 +592,7 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
     if (!control || !control.errors || !control.touched) return '';
     if (control.errors['server']) return control.errors['server'] as string;
     if (control.errors['required']) return fallback;
+    if (control.errors['blank']) return 'Cannot be blank.';
     if (control.errors['minlength']) return `Must be at least ${control.errors['minlength'].requiredLength} characters.`;
     if (control.errors['maxlength']) return `Must be at most ${control.errors['maxlength'].requiredLength} characters.`;
     if (control.errors['min']) return `Must be at least ${control.errors['min'].min}.`;

@@ -234,6 +234,7 @@ describe('ListingEditorComponent', () => {
     const api = makeApi();
     api.updateListing = () => Promise.reject(new ApiError(422, 'validation', 'Incomplete', [
       { field: 'title', message: 'Title must be 5-160 characters' },
+      { field: 'addressLine1', message: 'must not be blank' },
       { field: 'unknown_field', message: 'Something else is wrong' },
     ]));
 
@@ -245,9 +246,29 @@ describe('ListingEditorComponent', () => {
     fixture.detectChanges();
 
     expect(component.form.get('title')?.hasError('server')).toBe(true);
+    expect(component.form.get('address_line_1')?.hasError('server')).toBe(true);
     expect(component.formError()).toContain('Something else is wrong');
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Something else is wrong');
+  });
+
+  it('rejects whitespace-only required fields before sending the create request', async () => {
+    const api = makeApi();
+    const createSpy = vi.fn(() => Promise.resolve(listing()));
+    api.createListing = createSpy;
+    const { fixture, component } = await mount(api, 'new', '/owner/new');
+
+    for (const field of ['title', 'description', 'address_line_1', 'city']) {
+      component.form.get(field)?.setValue('   ');
+      expect(component.form.get(field)?.hasError('blank')).toBe(true);
+    }
+
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    fixture.detectChanges();
+
+    expect(createSpy).not.toHaveBeenCalled();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Cannot be blank.');
   });
 
   it('create mode syncs amenity_ids controls and renders amenity labels', async () => {

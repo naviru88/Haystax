@@ -61,4 +61,35 @@ class OwnerDtoSerializationTest {
         assertEquals("\"published\"", mapper.writeValueAsString(ListingStatus.published));
         assertEquals("\"female_only\"", mapper.writeValueAsString(GenderPolicy.female_only));
     }
+
+    @Test
+    void listingWriteDtoReadsAndWritesAddressLineContractNames() throws Exception {
+        ListingWriteDto dto = mapper.readValue("""
+                {"address_line_1":"P/140","address_line_2":"Unit 2"}
+                """, ListingWriteDto.class);
+
+        assertEquals("P/140", dto.addressLine1());
+        assertEquals("Unit 2", dto.addressLine2());
+
+        JsonNode json = mapper.readTree(mapper.writeValueAsString(dto));
+        assertEquals("P/140", json.get("address_line_1").asText());
+        assertEquals("Unit 2", json.get("address_line_2").asText());
+        assertFalse(json.has("address_line1"));
+        assertFalse(json.has("address_line2"));
+    }
+
+    @Test
+    void listingDtoWritesAddressLineContractNames() throws Exception {
+        ListingDto dto = new ListingDto(
+                null, null, null, null, "P/140", "Unit 2", null, null, null,
+                null, null, null, null, 0, 0, null, null, null, null, null,
+                null, null, null, null);
+
+        JsonNode json = mapper.readTree(mapper.writeValueAsString(dto));
+
+        assertEquals("P/140", json.get("address_line_1").asText());
+        assertEquals("Unit 2", json.get("address_line_2").asText());
+        assertFalse(json.has("address_line1"));
+        assertFalse(json.has("address_line2"));
+    }
 }

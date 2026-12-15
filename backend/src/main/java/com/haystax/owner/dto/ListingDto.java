@@ -1,5 +1,6 @@
 package com.haystax.owner.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import tools.jackson.databind.annotation.JsonNaming;
 import tools.jackson.databind.PropertyNamingStrategies;
 import jakarta.validation.constraints.DecimalMin;
@@ -23,8 +24,8 @@ public record ListingDto(
         UUID ownerId,
         @NotBlank @Size(min = 5, max = 160) String title,
         @NotBlank String description,
-        @NotBlank String addressLine1,
-        String addressLine2,
+        @NotBlank @JsonProperty("address_line_1") String addressLine1,
+        @JsonProperty("address_line_2") String addressLine2,
         @NotBlank String city,
         String district,
         String locationLabel,

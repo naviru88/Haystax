@@ -1,16 +1,43 @@
 package com.haystax.owner;
 
+import com.haystax.owner.dto.GenderPolicy;
+import com.haystax.owner.dto.LocationDto;
 import com.haystax.owner.repository.ListingWriteRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class ListingWriteRepositoryTest {
+
+    @Test
+    void insertListingUsesUuidReturnedByInsertStatement() {
+        NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
+        ListingWriteRepository repo = new ListingWriteRepository(jdbc);
+        UUID expectedId = UUID.randomUUID();
+        when(jdbc.queryForObject(contains("RETURNING id"),
+                any(MapSqlParameterSource.class), eq(UUID.class)))
+                .thenReturn(expectedId);
+
+        UUID id = repo.insertListing(
+                UUID.randomUUID(), "Boarding House", "Description",
+                "12 Lake Road", null, "Kandy", null, null,
+                new LocationDto(7.29, 80.63), new BigDecimal("15000.00"),
+                "LKR", GenderPolicy.any, 5, 3);
+
+        assertEquals(expectedId, id);
+    }
 
     @Test
     void replaceAmenitiesInsertsAndClearsRowsWithoutArrayInferenceError() {

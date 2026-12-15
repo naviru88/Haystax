@@ -8,8 +8,6 @@ import com.haystax.owner.dto.ListingStatus;
 import com.haystax.owner.dto.LocationDto;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
-import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
@@ -49,7 +47,6 @@ public class ListingWriteRepository {
                               LocationDto location, BigDecimal priceAmount,
                               String currencyCode, GenderPolicy genderPolicy,
                               int totalSlots, int availableSlots) {
-        KeyHolder keyHolder = new GeneratedKeyHolder();
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("owner_id", ownerId)
                 .addValue("title", title)
@@ -79,8 +76,7 @@ public class ListingWriteRepository {
                    CAST(:gender AS public.gender_policy), :total, :available, 'draft')
                 RETURNING id
                 """;
-        jdbc.update(sql, params, keyHolder, new String[]{"id"});
-        return (UUID) keyHolder.getKeys().get("id");
+        return jdbc.queryForObject(sql, params, UUID.class);
     }
 
     /** Returns true when exactly one row was updated (the caller's own listing). */
@@ -341,8 +337,7 @@ public class ListingWriteRepository {
 
     public ListingPhotoDto insertPhoto(UUID listingId, String storagePath, String altText,
                                        int sortOrder, boolean isPrimary) {
-        KeyHolder keyHolder = new GeneratedKeyHolder();
-        jdbc.update("""
+        UUID id = jdbc.queryForObject("""
                 INSERT INTO public.listing_photos
                   (listing_id, storage_path, alt_text, sort_order, is_primary, is_approved)
                 VALUES
@@ -355,8 +350,7 @@ public class ListingWriteRepository {
                         .addValue("alt_text", altText)
                         .addValue("sort_order", sortOrder)
                         .addValue("is_primary", isPrimary),
-                keyHolder, new String[]{"id"});
-        UUID id = (UUID) keyHolder.getKeys().get("id");
+                UUID.class);
         return findPhoto(id, listingId)
                 .orElseThrow(() -> new IllegalStateException("Inserted photo not found"));
     }

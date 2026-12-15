@@ -1,384 +1,316 @@
-# Haystax — Boarding Management Platform
+# Haystax
 
-A full-stack boarding house discovery and management platform for Sri Lanka, built with Angular 21, Spring Boot, Supabase (PostgreSQL + PostGIS), RabbitMQ, and Docker.
+**A student boarding-house marketplace for Sri Lanka.**
 
----
-
-## Overview
-
-Haystax is a full-stack application that lets students and working professionals discover, compare, and book boarding houses, while giving owners tools to manage listings and admins a moderation surface — all backed by a geo-aware search engine and an event-driven notification backbone.
-
-The platform serves three distinct user roles through a common dashboard: tenants track their profile and reservation history, owners manage their listed properties and incoming booking requests, and admins moderate the platform — all from a single unified dashboard surface with role-aware sections.
-
-The project is developed by three members, each owning a vertical slice of the stack:
-
-| Member | Slice |
-|--------|-------|
-| **Naviru (M1)** | Homepage (Public Discovery), Search Results & Recommendations, Listing Details, Admin Panel |
-| **Anoj (M2)** | Auth (Login/Register), Common User Dashboard (Profile, Reservations, Listing Management & Booking Requests) |
-| **Binuwara (M3)** | Engagement & Insights, Booking Handling, Messaging & Notifications, Review & User Complaint Handling |
+Haystax connects students looking for boarding accommodation with property owners. Tenants can browse, search, filter, and message owners; owners can list rooms, manage photos, handle tenancy requests, track analytics, and respond to reviews. The platform also includes an admin dashboard for moderation and platform analytics.
 
 ---
 
-## Features
+## 🌐 Hosted Links
 
-### Discovery & Search
-- **Home page** — hero banner, search bar, featured and popular listings, and quick-filter chips for city, price, and gender policy.
-- **Search Results** — filter panel driven entirely by URL query params (shareable and back-button-friendly), supporting city, min/max price, gender policy, amenities, and sort (relevance, price ascending/descending, distance).
-- **Geo-aware search** — PostGIS radius search (`ST_DWithin`) and distance ordering on a GIST-indexed location column, so users can find boardings "within X km of me".
-- **Listing Details** — photo gallery with thumbnail strip, full description, amenities chips, location panel, owner display name, star rating summary with a 5-row distribution bar, and "Request tenancy" / "Send inquiry" actions.
-- **Recommendations** — ranked "Recommended for you" list with a human-readable "Why recommended" reason under each card.
-- **Loading, empty, and error states** — every page handles all three states consistently via a shared state component.
+| Service | URL |
+|---|---|
+| **Frontend (Vercel)** | https://haystax-swart.vercel.app |
+| **Backend API (Render)** | https://haystax-backend.onrender.com |
+| **Backend Health** | https://haystax-backend.onrender.com/actuator/health |
 
-### Accounts, Authentication & Profile
-- **Unified Login / Register** — single auth surface with role-aware routing based on JWT claims (`is_owner`, `is_admin`).
-- **Common User Dashboard** — one dashboard that adapts its visible sections to the logged-in user's role and activity, serving tenants, owners, and admins from the same surface.
-- **Profile details** — name, contact information, role badges, and account settings in one place.
-- **JWT security** — issue/refresh/validate flow, role claim resolution from the database (never from the client), and a Spring Security filter chain.
-- **Row Level Security (RLS)** — Supabase policies enforce per-listing ownership so a dual-role user cannot escalate across listings; storage policies prevent cross-user access to the `listing-photos` bucket.
-
-### Reservation History (Tenant View)
-- **Requested boardings list** — every boarding place the tenant has requested, consolidated in one view.
-- **Status tracking** — each reservation displays its current status: `pending`, `confirmed`, `rejected`, `withdrawn`, or `expired`.
-- **Reservation detail** — per-request view with the listing snapshot, request date, owner response, and any messages tied to the request.
-
-### Listing Management (Owner View)
-- **Owned listings** — a table of every place the owner has listed, with moderation state, vacancy, and edit/remove actions.
-- **Create / Edit Listing** — required-field validation, photo upload with progress and error states, moderation state display, and forbidden-field stripping (clients cannot set `owner_id`).
-- **Manage bookings** — confirm or reject incoming booking requests directly from the dashboard, with the listing's `available_slots` updated atomically on confirmation.
-- **Booking request inbox** — pending requests surfaced inline so the owner can act without leaving the dashboard.
-
-### Booking, Messaging & Notifications
-- **Booking / Inquiry flow** — tenant-side inquiry submission with manual owner confirmation, optimistic UI, failure rollback, and double-submit prevention.
-- **Concurrency-safe tenancy confirmation** — the tenancy transaction locks the listing row so two parallel confirmations on the same last slot result in exactly one success and one `available_slots` decrement.
-- **Real-time Messaging** — conversation list, unread badge, chat bubbles, and a flagged-message banner.
-- **Notification backbone** — RabbitMQ-based fan-out with idempotent consumers, so duplicate `tenancy.confirmed` or `message.created` events create exactly one notification.
-- **In-app notifications** — All / Property / Messaging / Admin tabs with per-notification context (related listing + event type).
-
-### Reviews & Ratings
-- **Eligibility pipeline** — reviews restricted to confirmed tenancies, with unique-per-tenancy enforcement.
-- **Rating input** — star bounds, content validation, and hidden/removed review handling.
-- **Rating summary** — average score plus a 5-row distribution breakdown shown on the listing detail page.
-
-### Analytics & Insights
-- **Owner analytics** — aggregated views of listing performance, reservation activity, and rating trends, with date ranges and filters.
-- **Admin analytics** — platform-level counts of tenants, listings, pending reviews, and flagged reports.
-- **No cross-owner leakage** — aggregations are scoped so an owner only sees their own data; admins see platform-wide.
-
-### Admin & Moderation
-- **Moderation queue** — review flagged and pending listings, apply moderation actions (approve, suspend, remove), and notify owners.
-- **Role management** — view and manage user roles (`is_owner`, `is_admin`) via a role table.
-- **Report handling** — inspect submitted reports with evidence, and resolve or escalate them.
-- **Authorization boundary** — non-admin users receive an authorization error with no partial data leaked.
-
-### Platform & Architecture
-- **PostGIS geo search** — radius search and distance ordering on a GIST-indexed location column.
-- **Event-driven architecture** — transactional outbox pattern with versioned event contracts (`tenancy.confirmed`, `message.created`, `report.submitted`, `discovery.viewed`).
-- **Versioned REST + event contracts** — documented in `docs/api-contracts/` and `docs/event-contracts/` so integration is a swap, not a rewrite.
-- **Mock-to-real adapter pattern** — the Angular client is wired through service interfaces so the mock fixture layer is swapped for the real Spring Boot API without touching page logic.
-- **One-command local startup** — `./start-all.sh` brings up RabbitMQ + Redis (Docker), Spring Boot, and Angular; `./stop-all.sh` tears everything down.
-
-### Design System
-- **Single shared design system** — Tailwind CSS v4 with a shared token set (dark slate sidebar, cyan-teal primary, rounded-2xl cards, badge variants for Available / Full / Under Review / Flagged / Pending / Confirmed / Rejected).
-- **Shared shell** — a common `AppShell` (sidebar + topbar) wrapping every page, with role-aware nav items.
-- **Frozen shared components** — `ListingCard`, `PageHeader`, `StateView`, `RatingStars`, `DataTable`, `StatCard`, `Badge`, `Modal`.
-- **Consistent states** — every page renders loading, empty, error, and success states through shared components, so the UI feels uniform across all slices.
+> **Note:** The Render backend uses the free tier and spins down after 15 minutes of inactivity. The first request after idle takes ~30–60 seconds to wake the container.
 
 ---
 
-## Tech Stack
+## 👥 Team & Contributions
 
-**Frontend**
-- Angular 21 (lazy-loaded feature routes, standalone components)
-- TypeScript
-- Tailwind CSS v4
-- spartan/ui (Angular port of shadcn/ui)
-- ng-icons (Heroicons)
-- Leaflet (map integration)
-- Chart.js / ng2-charts (analytics & admin dashboard)
+### Naviru (M1 — Discovery & Infrastructure Lead)
+- **Discovery slice** — built the public search: `ListingQueryController`, `ListingQueryService`, `GeoSearchService`, `DiscoveryListingMapper`, and the `published_listing_search` view.
+- **Maps** — integrated Open Street Maps as the primary map with lazy-loading. Implemented `PhotoUrlResolver` for Supabase Storage and pass-through HTTPS photo URLs.
+- **Admin analytics** — daily activity, moderation summaries.
+- **Deployment fixes** — resolved CloudAMQP connection (vhost parsing), Spring Boot 4.1.1 Maven mirror, Node 22/26 engine pin for Vercel, static output for `RenderMode.Client` routes.
 
-**Backend**
-- Spring Boot 4
-- Spring Security + JWT
-- Spring Data JPA / Hibernate
-- Flyway (migrations)
-- Maven
+### Anoj (M2 — Owner Identity Lead)
+- **Supabase Auth integration** — login-first routing with role guards (`authGuard`, `ownerGuard`, `adminGuard`, `guestGuard`), full-screen auth component.
+- **JWT verification** — verified Supabase ES256 access tokens against project JWKS (`JwtServiceEs256Test`, `JwtServiceTest`).
+- **Owner slice** — listing editor (`ListingEditorComponent`), owner dashboard, owner-required page, photo upload flow (`PhotoUploadService`, `PhotoService`).
+- **Contracts & adapters** — versioned API contracts, M1/M3 adapters, event contract schemas.
 
-**Data & Infrastructure**
-- Supabase (hosted PostgreSQL + PostGIS)
-- RabbitMQ (message broker)
-- Redis (cache)
-- Docker + Docker Compose
-- Nginx (reverse proxy in prod)
-
-**Testing**
-- Jasmine + Karma (Angular unit/component tests)
-- HttpTestingController (Angular HTTP contract tests)
-- JUnit 5 + Mockito + Spring Boot Test (backend)
-- Testcontainers (PostgreSQL/PostGIS + RabbitMQ integration tests)
-- Cypress (end-to-end)
-- Pact / DTO-shape assertions (cross-member contract tests)
+### Binuwara (M3 — Engagement & Tenancy Lead)
+- **Engagement module** — booking, messaging, reviews, analytics, and tenancy management backend services (`TenancyService`, `MessagingService`, `ReviewService`, `AnalyticsService`).
+- **Event bus** — RabbitMQ topology (`RabbitMQConfig`) with `engagement.event-bus=rabbit|memory` switch; `InMemoryEngagementEventBus` fallback; `RabbitMqEngagementEventBus`, `MessageConsumer`, `EngagementEventSubscription`.
+- **RabbitMQ + event-driven notifications** — tenancy confirmed, message created, review events.
 
 ---
 
-## Repository Structure
+## ✨ Features
+
+### Public / Tenant
+- **Discovery** — browse all published boardings with filters: city, price range, gender policy, sort (relevance, title, price). Paginated results.
+- **Near Me** — geospatial search using `lat`/`lng` + radius (2–50 km). Interactive map (Google Maps primary, OSM/Leaflet fallback).
+- **Listing details** — photo gallery, description, amenities, house rules, owner info, map, ratings summary, reviews.
+- **Reviews** — leave and view tenant reviews with star ratings and distribution chart.
+- **Messaging** — direct conversations with owners, real-time notifications via RabbitMQ.
+- **Booking / Tenancy** — send tenancy requests with start/end dates and a message; track status (`PENDING` → `APPROVED`/`REJECTED`).
+- **Guest mode** — browse without signing in; login required for booking/messaging.
+
+### Owner
+- **Add Listing** — create and edit listings with title, description, address, city/district, location (lat/lng), monthly price, currency, gender policy, slot counts, amenities, house rules, and photo uploads.
+- **Photo management** — upload (JPEG/PNG/WebP, ≤5 MB, up to 10), preview, delete with confirmation, `is_approved` badge.
+- **Publish workflow** — save as draft → submit for publication (`draft` → `pending_review` → `published`). Backend enforces publish requirements (e.g. at least one photo).
+- **Owner Dashboard** — listing overview, pending tenancy requests, booking summaries.
+- **Analytics** — engagement & occupancy analytics: inquiry conversion, booking volumes, occupancy trends, rental revenue. Filter by listing and date range.
+- **Reviews** — view tenant reviews on owned listings and respond (`owner_response`).
+
+### Admin
+- **Analytics overview** — platform stats, daily activity chart.
+- **Moderation** — reports, moderation actions, report drawer, moderation modal.
+- **Users** — admin user management.
+- **Audit logs** — audit trail of admin actions.
+- **Broadcasts** — send platform-wide announcements.
+
+### Platform
+- **Auth** — Supabase Auth with ES256 JWT verification. Role resolution (`OWNER`, `ADMIN`, `USER`) from `public.profiles` (`is_owner`, `is_admin`).
+- **Event bus** — RabbitMQ for engagement events (message created, tenancy confirmed, review created/updated/deleted), with in-memory fallback for local dev.
+- **Health** — `/actuator/health` with `db`, `rabbit`, `diskSpace`, `livenessState`, `readinessState`, `ssl`, `ping` indicators; readiness/liveness probes exposed.
+- **CORS** — configurable via `HAYSTAX_CORS_ORIGINS`.
+- **API docs** — springdoc OpenAPI (`/v3/api-docs`, `/swagger-ui.html`).
+
+---
+
+## 🏗️ Architecture
 
 ```
-haystax/
-├── frontend/                  # Angular SPA
-│   └── src/app/
-│       ├── core/              # Models, guards, interceptors, cross-cutting services
-│       ├── shared/            # Reusable components, pipes, layout shell
-│       └── features/
-│           ├── discovery/     # Member 1
-│           ├── admin/         # Member 1
-│           ├── dashboard/     # Member 2 (profile, reservations, listing management)
-│           ├── auth/          # Member 2
-│           └── engagement/    # Member 3
-├── backend/                   # Spring Boot app (M1 + M2 slices)
-│   └── src/main/java/com/haystax/
-│       ├── common/            # Shared security, events, exceptions
-│       ├── discovery/         # Member 1
-│       ├── admin/             # Member 1
-│       ├── dashboard/         # Member 2
-│       └── auth/              # Member 2
-├── notification-service/      # Spring Boot consumer (Member 3)
-├── infra/                     # Docker Compose, Nginx, Postgres init
-├── docs/                      # Page contracts, API contracts, event contracts, design system
-├── start-all.sh               # One-command local startup
-├── stop-all.sh                # One-command shutdown
+┌─────────────────┐     ┌──────────────────────────┐     ┌────────────────────┐
+│  Angular 21     │────▶│  Spring Boot 4.1.1       │────▶│  Supabase Postgres │
+│  (Vercel SSR)   │     │  (Render, Docker)        │     │  (session pooler)  │
+└─────────────────┘     └──────────────────────────┘     └────────────────────┘
+         │                         │                                │
+         │                         │                                │
+         ▼                         ▼                                ▼
+  Supabase Auth             RabbitMQ (CloudAMQP)            Supabase Storage
+  (ES256 JWKS)              engagement events                listing photos
+```
+
+### Backend (Spring Boot 4.1.1 / Java 21)
+- **Security**: Spring Security 7, stateless sessions, `JwtAuthFilter` (owner paths require valid token; others passive), role authorities resolved from `profiles`.
+- **Persistence**: Hibernate 7 + `hibernate-spatial` (PostGIS-like geometry), HikariCP, Supabase session pooler over JDBC (`sslmode=require`).
+- **Migrations**: Flyway-style `V3_*` SQL files in `src/main/resources/db/migration/` (schema drift on the live Supabase instance is managed manually via SQL where needed).
+- **Messaging**: RabbitMQ topic exchange `haystax.messages.exchange` → queue `haystax.messages.queue`, routing key `message.sent`. JSON converter (`Jackson2JsonMessageConverter`).
+- **Discovery**: `ListingQueryService` + `GeoSearchService` against the `published_listing_search` view (pre-joins owner display name, amenities, preferences, photos).
+- **Health**: `management.endpoint.health.probes.enabled=true`, `show-details=always`, RabbitMQ health indicator on.
+
+### Frontend (Angular 21, standalone + signals)
+- **Routing**: login-first (`/auth/login` → shell → children: `/discover`, `/listings/:id`, `/admin/*`, `/owner/*`, `/messages`, `/analytics`, `/booking`). Guards: `authGuard`, `ownerGuard`, `adminGuard`, `guestGuard`.
+- **State**: signals (`signal`, `computed`, `effect`) throughout; reactive forms for the listing editor.
+- **SSR**: Angular SSR with `provideClientHydration(withEventReplay())`. Browser-only fetches guarded with `isPlatformBrowser(PLATFORM_ID)`. Production build uses `outputMode: "static"` and `RenderMode.Client` for all routes so Vercel serves a static SPA.
+- **Auth**: `SupabaseAuthService` wraps `@supabase/supabase-js`; `OwnerAuthInterceptor` attaches the Bearer token on owner routes.
+- **Maps**: `@angular/google-maps` + lazy-loaded `leaflet` fallback when the Google Maps script fails (`gm_authFailure` / `google-maps-failed` event).
+- **Styling**: Tailwind CSS 4 with a design-token theme (`@theme` block) and shared components (`listing-card`, `state-view`, `skeleton-card`, `page-header`, `rating-stars`, `location-map`).
+
+---
+
+## 🗂️ Repository Structure
+
+```
+Haystax/
+├── Code/
+│   ├── backend/
+│   │   ├── src/main/java/com/haystax/
+│   │   │   ├── admin/          admin analytics & moderation
+│   │   │   ├── config/         SecurityConfig, CorsConfig, JwtConfig, RabbitMQConfig, SpatialConfig
+│   │   │   ├── discovery/      discovery query service, geo search, listing mapper
+│   │   │   ├── engagement/     messaging, reviews, analytics, tenancy, event bus
+│   │   │   ├── owner/          owner listings, profile, auth, photo upload
+│   │   │   └── security/       JwtAuthFilter, JwtService (ES256 + HS256)
+│   │   ├── src/main/resources/
+│   │   │   ├── db/migration/   V3_* engagement migrations
+│   │   │   ├── application.yml / application-dev.yml / application-prod.yml
+│   │   ├── Dockerfile          multi-stage Maven → JRE build (for Render)
+│   │   └── pom.xml
+│   ├── frontend/
+│   │   ├── src/app/
+│   │   │   ├── core/models/    shared domain models
+│   │   │   ├── features/
+│   │   │   │   ├── admin/      admin shell, overview, users, reports, moderation, audit, broadcasts
+│   │   │   │   ├── discovery/  discover, listing details, location map, discovery API
+│   │   │   │   ├── engagement/ messaging, booking, reviews, analytics
+│   │   │   │   ├── owner-identity/ auth, guards, listing editor, owner dashboard, supabase-auth
+│   │   │   ├── shared/         components, layout (app-shell), services (location)
+│   │   │   ├── app.routes.ts / app.routes.server.ts / app.config.ts
+│   │   │   └── environments/   environment.ts / environment.prod.ts / environment.local.ts
+│   │   ├── vercel.json         Vercel SPA config (outputMode static, index.csr.html rewrite)
+│   │   └── angular.json
+│   ├── infra/
+│   │   └── docker-compose.yml  RabbitMQ 3.13-management + Redis 7
+│   ├── docs/                   API contracts, event contracts, page contracts
+│   └── .env.example
+├── dev-scripts/
+│   ├── start-all.sh            starts Docker + infra + backend + frontend
+│   └── stop-all.sh             stops backend + frontend (+ Docker with --infra)
 └── README.md
 ```
 
 ---
 
-## Local Setup
+## 🚀 Local Development
 
 ### Prerequisites
-- Node.js LTS (20.x or 22.x)
-- Angular CLI (`npm i -g @angular/cli`)
-- Java JDK 17 or 21
-- Maven (or use the bundled `./mvnw`)
-- Docker Desktop with the Compose plugin
-- A Supabase project (hosted)
+- Java 21, Maven (via `./mvnw`)
+- Node.js 20+ (22.x recommended) and npm
+- Docker (for local RabbitMQ + Redis)
+- A Supabase project (Postgres + Auth + Storage)
 
-### Configure the backend
-Copy the example config and fill in your Supabase credentials:
+### 1. Configure environment
+```bash
+cp Code/backend/.env.example Code/backend/.env
+```
+Fill in:
+```env
+HAYSTAX_DB_URL=jdbc:postgresql://<host>:5432/postgres?sslmode=require
+HAYSTAX_DB_USER=<user>
+HAYSTAX_DB_PASSWORD=<password>
+SUPABASE_URL=https://<project-ref>.supabase.co
+HAYSTAX_JWT_ISSUER=https://<project-ref>.supabase.co/auth/v1
+HAYSTAX_STORAGE_PUBLIC_URL=https://<project-ref>.supabase.co/storage/v1/object/public/photos
+HAYSTAX_RABBITMQ_HOST=localhost
+HAYSTAX_RABBITMQ_PORT=5672
+HAYSTAX_RABBITMQ_USER=haystax
+HAYSTAX_RABBITMQ_PASS=haystax
+HAYSTAX_CORS_ORIGINS=http://localhost:4200
+SPRING_PROFILES_ACTIVE=dev
+```
+
+Frontend environment (`Code/frontend/src/environments/environment.ts`):
+```typescript
+export const environment = {
+  production: false,
+  useMockApi: false,
+  apiBaseUrl: 'http://localhost:8080',
+  googleMapsApiKey: '<your-key>',
+  supabaseUrl: 'https://<project-ref>.supabase.co',
+  supabaseAnonKey: '<publishable-key>'
+};
+```
+
+### 2. Start the stack
+```bash
+cd dev-scripts
+./start-all.sh            # Docker + infra + backend + frontend
+./start-all.sh --no-infra # backend + frontend only
+./start-all.sh --no-backend --no-infra  # frontend only
+```
+
+- Backend: http://localhost:8080
+- Frontend: http://localhost:4200
+- RabbitMQ management: http://localhost:15672 (haystax / haystax)
+
+### 3. Stop
+```bash
+./stop-all.sh          # stop backend + frontend
+./stop-all.sh --infra  # also stop containers + Docker daemon
+```
+
+---
+
+## 📦 Deployment
+
+### Backend → Render
+- **Dockerfile** (multi-stage): `maven:3.9-eclipse-temurin-21` builds the jar → `eclipse-temurin:21-jre` runs it. Includes an Aliyun Maven mirror in `/root/.m2/settings.xml` because Render's build network can't always reach Maven Central.
+- **Environment variables** (Render → Environment):
+  - `HAYSTAX_DB_URL`, `HAYSTAX_DB_USER`, `HAYSTAX_DB_PASSWORD`
+  - `SUPABASE_URL`
+  - `HAYSTAX_JWT_ISSUER`, `HAYSTAX_JWT_SECRET`
+  - `HAYSTAX_STORAGE_PUBLIC_URL`
+  - `HAYSTAX_RABBITMQ_URL` (CloudAMQP `amqps://…`)
+  - `HAYSTAX_CORS_ORIGINS` (`https://haystax-swart.vercel.app`)
+  - `SPRING_PROFILES_ACTIVE=prod`
+- **Health check path**: `/actuator/health`
+
+### Frontend → Vercel
+- **Root Directory**: `frontend`
+- **Build command**: `ng build --configuration production` (set in `vercel.json`)
+- **Output directory**: `dist/haystax-frontend/browser`
+- **Rewrites**: `/(.*)` → `/index.csr.html` (Angular 21 emits `index.csr.html` in `outputMode: "static"`)
+- **Environment**: `environment.prod.ts` has `apiBaseUrl: 'https://haystax-backend.onrender.com'`
+
+### Production config notes
+- `application-prod.yml` sets `engagement.event-bus: rabbit` so `RabbitMQConfig` declares the exchange/queue/binding. Without it, the in-memory bus is used (`matchIfMissing = true`) and `RabbitTemplate` publishes to an undeclared exchange.
+- `application-prod.yml` sets `management.endpoint.health.probes.enabled: true` and `show-details: always`.
+- `RenderMode.Client` for all routes in `app.routes.server.ts` — required for `outputMode: "static"` (SSR per-route fails the build otherwise).
+
+---
+
+## 🔌 API Overview
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| `GET` | `/api/discovery/listings` | Public | Search listings (city, price, gender policy, sort, pagination) |
+| `GET` | `/api/discovery/listings/near` | Public | Geospatial search (lat, lng, radiusKm) |
+| `GET` | `/api/discovery/listings/{id}` | Public | Listing details |
+| `GET` | `/api/discovery/listings/geo/ip-locate` | Public | IP-based geolocation proxy |
+| `GET` | `/api/owner/auth/me` | Owner | Current owner profile |
+| `GET/POST/PUT` | `/api/owner/listings` | Owner | List / create / update listings |
+| `POST` | `/api/owner/listings/{id}/publish` | Owner | Submit listing for publication |
+| `POST` | `/api/owner/listings/{id}/photos` | Owner | Upload photo |
+| `DELETE` | `/api/owner/listings/{id}/photos/{photoId}` | Owner | Delete photo |
+| `GET/POST` | `/api/engagement/messages` | Auth | List / send messages |
+| `GET/POST` | `/api/engagement/conversations` | Auth | List / create conversations |
+| `GET/POST` | `/api/engagement/reviews` | Auth | List / create reviews |
+| `GET/POST` | `/api/engagement/tenancies` | Auth | Tenancy requests |
+| `GET` | `/api/engagement/analytics` | Owner/Admin | Engagement & occupancy analytics |
+| `GET` | `/api/engagement/notifications` | Auth | Notifications |
+| `GET` | `/api/admin/**` | Admin | Admin analytics, moderation, users, audit, broadcasts |
+| `GET` | `/actuator/health` | Public | Health (db, rabbit, diskSpace, probes) |
+
+---
+
+## 🧪 Testing
 
 ```bash
-cp backend/src/main/resources/application.properties.example \
-   backend/src/main/resources/application.properties
+# Backend
+cd Code/backend
+./mvnw test
+
+# Frontend
+cd Code/frontend
+npm test
 ```
 
-Edit `application.properties` and set:
-
-```properties
-spring.datasource.url=jdbc:postgresql://aws-0-<region>.pooler.supabase.com:5432/postgres
-spring.datasource.username=postgres.<your-project-ref>
-spring.datasource.password=<your-db-password>
-```
-
-> Use the **Connection Pooler** host (IPv4), not the Direct Connection (IPv6-only on the free tier).
-
-### Start everything
-
-```bash
-./start-all.sh
-```
-
-This brings up:
-
-| Service | URL |
-|---------|-----|
-| Frontend | http://localhost:4200 |
-| Backend | http://localhost:8080 |
-| Backend health | http://localhost:8080/actuator/health |
-| RabbitMQ Management UI | http://localhost:15672 (`haystax` / `haystax`) |
-| Redis | `localhost:6379` |
-
-### Stop everything
-
-```bash
-./stop-all.sh
-```
+Key test suites: `JwtServiceEs256Test`, `JwtServiceTest`, `JwtAuthFilterTest`, `ListingQueryServiceTest`, `GeoSearchServiceTest`, `RecommendationServiceTest`, `TenancyServiceTest`, `ReviewServiceTest`, `MessagingService` (via engagement tests), `AnalyticsServiceTest`, `InMemoryEngagementEventBusTest`, `MockAuthFilterTest`, `AdminAnalyticsServiceTest`, `OwnerSliceSmokeTest`.
 
 ---
 
-## URLs & Endpoints
+## 🛠️ Operational Notes
 
-### Application
-
-| Service | URL |
-|---------|-----|
-| Frontend | http://localhost:4200 |
-| Backend | http://localhost:8080 |
-| Health | http://localhost:8080/actuator/health |
-
-### Discovery API (Member 1)
-
-```
-GET /api/discovery/listings
-GET /api/discovery/listings/near?lat=&lng=
-GET /api/discovery/listings/{id}
-GET /api/discovery/recommendations
-```
-
-### Admin API (Member 1)
-
-```
-GET  /api/admin/stats
-GET  /api/admin/moderation-queue
-POST /api/admin/listings/{id}/approve
-POST /api/admin/listings/{id}/suspend
-POST /api/admin/listings/{id}/remove
-GET  /api/admin/reports
-POST /api/admin/reports/{id}/resolve
-GET  /api/admin/roles
-```
-
-### Dashboard API (Member 2)
-
-```
-GET    /api/dashboard/profile
-PUT    /api/dashboard/profile
-GET    /api/dashboard/reservations              # tenant's requested boardings + statuses
-GET    /api/dashboard/reservations/{id}
-GET    /api/dashboard/listings                  # owner's listed properties
-POST   /api/dashboard/listings
-PUT    /api/dashboard/listings/{id}
-DELETE /api/dashboard/listings/{id}
-GET    /api/dashboard/bookings                  # incoming booking requests
-POST   /api/dashboard/bookings/{id}/confirm
-POST   /api/dashboard/bookings/{id}/reject
-```
-
-### Auth API (Member 2)
-
-```
-POST /auth/signup
-POST /auth/login
-POST /auth/refresh
-POST /auth/logout
-```
-
-### Supabase Dashboard
-
-```
-https://supabase.com/dashboard/project/<your-project-ref>
-```
+- **Supabase session pooler**: use port **5432** (session mode), not **6543** (transaction mode) — Hibernate prepared statements need session mode.
+- **CloudAMQP**: URL must end with `/<vhost>` (e.g. `/hxxnykfa`) and use `amqps://` (TLS on port 5671). If the vhost is wrong, Spring connects to `/` and the exchange isn't found.
+- **Render free tier**: spins down after 15 min idle. First request after wake takes ~30–60s. Render's `Health Check Path` should be `/actuator/health` (200 UP).
+- **Vercel**: Node engine must be `22.x` or `26.x` (20.x is discontinued). The production build emits `index.csr.html`, not `index.html` — the SPA rewrite must target it.
+- **Google Maps**: API key should be HTTP-referrer restricted to `https://haystax-swart.vercel.app/*` and `http://localhost:4200/*`, and API-restricted to "Maps JavaScript API".
+- **Schema drift**: the live Supabase instance doesn't run Flyway automatically. When an entity adds a column, apply it via SQL Editor (`ALTER TABLE ... ADD COLUMN IF NOT EXISTS ...`). Known manual additions: `tenancy_requests.idempotency_key`, `tenancy_requests.start_date`, `reviews.owner_response`.
 
 ---
 
-## Design System
+## 🔐 Security Notes
 
-The UI follows a single design system documented in `docs/design-system.md`.
-
-### Colors
-
-| Token | Value | Usage |
-|-------|-------|-------|
-| Primary | `#1E6B7A` | Buttons, links, active nav |
-| Sidebar | `#1F2937` | Dark slate left navigation |
-| Background | `#F9FAFB` | Page background |
-| Card | `#FFFFFF` | Content cards, border `#E5E7EB` |
-| Success | `#22C55E` | "Available" / "Confirmed" badges |
-| Warning | `#F59E0B` | "Under Review" / "Pending" badges |
-| Destructive | `#DC2626` | "Suspend", "Remove", "Rejected", "Flagged" |
-
-### Shape
-- Card: `rounded-2xl`, `p-6`, `shadow-card`
-- Input / Button: `rounded-lg`
-- Badge: `rounded-full`
-
-### Frozen shared components
-`app-shell`, `page-header`, `stat-card`, `data-table`, `badge`, `modal`, `empty-state`, `loading-state`, `error-state`, `listing-card`, `rating-stars`.
-
-### Rules
-- No member defines new colors outside the tokens.
-- No member writes custom buttons — use `.btn-primary` / `.btn-outline`.
-- No member writes custom cards — use `.card`.
+- **Never commit** `backend/.env`, `frontend/src/environments/environment.local.ts`, or any real keys. They're gitignored.
+- **Rotate** the Supabase DB password, CloudAMQP password, and Google Maps API key if they've ever been shared in chat, screenshots, or a public repo. Restrict the Maps key by HTTP referrer + API.
+- **Admin bootstrap**: the `profiles` table has a `prevent_profile_privilege_escalation` trigger. To promote the first admin, run:
+  ```sql
+  ALTER TABLE public.profiles DISABLE TRIGGER prevent_profile_privilege_escalation;
+  UPDATE public.profiles SET is_admin = true WHERE id = '<user-id>';
+  ALTER TABLE public.profiles ENABLE TRIGGER prevent_profile_privilege_escalation;
+  ```
+  Then sign out and back in (JWT caches `is_admin`).
+- **JWT**: ES256 via JWKS (`/auth/v1/.well-known/jwks.json`) is the primary verification path; `HAYSTAX_JWT_SECRET` (HS256) is legacy/test only. `JwtService` preloads the JWKS at startup and caches for 10 minutes.
 
 ---
 
-## Testing Strategy
+## 📚 Documentation
 
-| Priority | What | Tool | Week |
-|----------|------|------|------|
-| P0 | Mock data filter/sort/recommend logic | Jasmine pure unit tests | 1 |
-| P0 | Component render + loading/empty/error/success states | TestBed + `detectChanges()` | 1 |
-| P1 | HTTP params and URLs | HttpTestingController | 2–3 |
-| P2 | DTO shape matches peer contract | HttpTestingController flush + type assertions | 4 |
-| P3 | End-to-end user flows | Cypress | 4 |
-
-### Per-member coverage targets
-- **Member 1 (Discovery & Admin)** — ~80% — filters, geo math, ranking determinism, component states, moderation authorization boundaries.
-- **Member 2 (Dashboard & Identity)** — ~85% — auth boundaries, ownership scoping, reservation status transitions, booking confirm/reject authorization, upload validation, RLS.
-- **Member 3 (Engagement)** — ~80% — concurrency, idempotency, aggregation, state machine.
-
-### Run tests
-
-```bash
-cd frontend
-ng test --watch=false --browsers=ChromeHeadless --code-coverage
-```
-
-```bash
-cd backend
-./mvnw verify
-```
+- `Code/docs/api-contracts/` — OpenAPI specs (`openapi-engagement.yaml`, `openapi-owner.yaml`)
+- `Code/docs/event-contracts/` — JSON schemas for `message.created`, `review.created`, `tenancy.confirmed`
+- `Code/docs/page-contracts/` — page-level contracts (`m2-owner-identity.md`, `m3-engagement.md`, `m2-db-notes.md`)
 
 ---
 
-## Git Workflow
+## 📄 License
 
-| Branch | Purpose |
-|--------|---------|
-| `main` | Production-ready, protected, merged only via PR |
-| `develop` | Integration branch, all features merge here first |
-| `M1_Naviru` | Member 1's working branch (Public Discovery & Admin) |
-| `M2_Anoj` | Member 2's working branch (User Dashboard & Identity) |
-| `M3_Binuwara` | Member 3's working branch (Engagement & Insights) |
-
-### Rules
-- Never push directly to `main` or `develop` — use PRs.
-- Each member pushes freely to their own branch.
-- Before merging to `develop`, rebase on the latest `develop`.
-- Never commit: `.env`, `application.properties` (real), `node_modules/`, `target/`, `.logs/`.
-
----
-
-## Documentation
-
-| Document | Purpose |
-|----------|---------|
-| `docs/page-contracts/` | Per-member page contracts and acceptance criteria |
-| `docs/api-contracts/` | OpenAPI specs for each slice's REST endpoints |
-| `docs/event-contracts/` | JSON schemas for RabbitMQ events |
-| `docs/design-system.md` | Design tokens and frozen component list |
-| `docs/rls-matrix.md` | Row Level Security matrix (anonymous, tenant, owner, dual-role, admin) |
-| `docs/branch-workflow.md` | Git workflow rules |
-
----
-
-## Roadmap
-
-- **Week 1** — Angular workspace, design system, mock data, 4 discovery pages, Spring Boot scaffolding, Supabase connected, one-command startup.
-- **Week 2** — Spring Boot discovery controller + PostGIS radius search, real `DiscoveryApiService`, Supabase migrations, JWT auth foundation, dashboard scaffolding (profile, reservations, listings).
-- **Week 3** — Dashboard booking request inbox + confirm/reject flow, admin moderation queue + role management, listing editor with photo upload, geo map (Leaflet), messaging scaffolding.
-- **Week 4** — Swap mocks for real APIs, notification service, event contracts, contract tests, E2E flows, merge to `develop`.
-
----
-
-## Contributors
-
-| Member | Slice | Focus |
-|--------|-------|-------|
-| **Naviru** | Public Discovery & Admin | Angular discovery UI, PostGIS radius search, deterministic ranking, mock-to-real adapter, admin moderation queue, role management, dashboard stats |
-| **Anoj** | User Dashboard & Identity | JWT auth, unified dashboard (profile, reservation history, listing management, booking confirm/reject), ownership scoping, upload pipeline, RLS |
-| **Binuwara** | Engagement & Insights | Concurrency-safe tenancy, RabbitMQ notifications, reviews, analytics |
-
----
-
-## License
-
-This project is developed by the above 3 members as part of a PET project. All rights reserved by the authors.
+This is a university project — not licensed for commercial use.

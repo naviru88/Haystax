@@ -265,6 +265,24 @@ describe('ListingEditorComponent', () => {
     expect(checkboxes.length).toBe(2);
   });
 
+  it('create listing can be clicked when invalid to reveal required-field errors', async () => {
+    const api = makeApi();
+    const createSpy = vi.fn(() => Promise.resolve(listing()));
+    api.createListing = createSpy;
+    const { fixture, component } = await mount(api, 'new', '/owner/new');
+
+    const button = (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(button.disabled).toBe(false);
+
+    button.click();
+    fixture.detectChanges();
+
+    expect(component.form.get('title')?.touched).toBe(true);
+    expect(createSpy).not.toHaveBeenCalled();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Title is required.');
+  });
+
   it('create mode navigates to the new listing after createListing', async () => {
     const api = makeApi();
     api.createListing = () => Promise.resolve(listing({ id: 'l-new', title: 'A valid boarding title' }));

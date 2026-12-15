@@ -183,6 +183,7 @@ export class MessagingComponent implements OnInit {
     if (!thread || !content || this.sendingMessage()) return;
 
     this.sendingMessage.set(true);
+    this.errorMessage.set('');
     this.apiService.sendMessage({ conversationId: thread.id, content }).subscribe({
       next: (msg) => {
         this.messages.update(list => [...list, msg]);
@@ -194,9 +195,9 @@ export class MessagingComponent implements OnInit {
         this.newMessageContent = '';
         this.sendingMessage.set(false);
       },
-      error: () => {
+      error: (err) => {
         this.sendingMessage.set(false);
-        this.errorMessage.set('Could not send message.');
+        this.errorMessage.set(err?.message ? `Could not send message: ${err.message}` : 'Could not send message.');
       }
     });
   }

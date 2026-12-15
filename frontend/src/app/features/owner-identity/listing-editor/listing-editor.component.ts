@@ -66,8 +66,8 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
     city: ['', [Validators.required]],
     district: [''],
     location_label: [''],
-    lat: [null as number | null, [Validators.pattern(/^-?\d+(\.\d+)?$/), Validators.min(-90), Validators.max(90)]],
-    lng: [null as number | null, [Validators.pattern(/^-?\d+(\.\d+)?$/), Validators.min(-180), Validators.max(180)]],
+    lat: [null as number | null, [Validators.required, Validators.pattern(/^-?\d+(\.\d+)?$/), Validators.min(-90), Validators.max(90)]],
+    lng: [null as number | null, [Validators.required, Validators.pattern(/^-?\d+(\.\d+)?$/), Validators.min(-180), Validators.max(180)]],
     price_amount: [null as number | null, [Validators.required, Validators.min(0)]],
     currency_code: ['LKR', [Validators.required, Validators.pattern(/^[A-Z]{3}$/)]],
     gender_policy: ['any'],
@@ -253,7 +253,8 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
       city: v.city,
       district: v.district || undefined,
       location_label: v.location_label || undefined,
-      location: (v.lat !== null && v.lng !== null)
+      location: (v.lat !== null && v.lat !== undefined && (v.lat as unknown) !== ''
+                 && v.lng !== null && v.lng !== undefined && (v.lng as unknown) !== '')
         ? { lat: Number(v.lat), lng: Number(v.lng) }
         : null,
       price_amount: Number(v.price_amount),
@@ -272,7 +273,15 @@ export class ListingEditorComponent implements OnInit, OnDestroy {
   private applyFieldErrors(fieldErrors: ApiError['fieldErrors']): void {
     const mapped: string[] = [];
     for (const fe of fieldErrors) {
-      const control = this.form.get(fe.field);
+      if (fe.field === 'location') {
+        this.form.get('lat')?.setErrors({ server: fe.message });
+        this.form.get('lat')?.markAsTouched();
+        this.form.get('lng')?.setErrors({ server: fe.message });
+        this.form.get('lng')?.markAsTouched();
+        continue;
+      }
+      const fieldName = fe.field.startsWith('location.') ? fe.field.slice('location.'.length) : fe.field;
+      const control = this.form.get(fieldName);
       if (control) {
         control.setErrors({ server: fe.message });
         control.markAsTouched();

@@ -293,13 +293,19 @@ public class ListingWriteRepository {
     public void replaceAmenities(UUID listingId, List<UUID> amenityIds) {
         jdbc.update("DELETE FROM public.listing_amenities WHERE listing_id = :id",
                 new MapSqlParameterSource().addValue("id", listingId));
-        MapSqlParameterSource params = new MapSqlParameterSource()
-                .addValue("listing_id", listingId)
-                .addValue("amenity_ids", amenityIds);
-        jdbc.update("""
+        if (amenityIds == null || amenityIds.isEmpty()) {
+            return;
+        }
+        MapSqlParameterSource[] batch = amenityIds.stream()
+                .distinct()
+                .map(aid -> new MapSqlParameterSource()
+                        .addValue("listing_id", listingId)
+                        .addValue("amenity_id", aid))
+                .toArray(MapSqlParameterSource[]::new);
+        jdbc.batchUpdate("""
                 INSERT INTO public.listing_amenities (listing_id, amenity_id)
-                SELECT :listing_id, unnest(:amenity_ids::uuid[])
-                """, params);
+                VALUES (:listing_id, :amenity_id)
+                """, batch);
     }
 
     public void replaceRules(UUID listingId, List<ListingRuleRow> rules) {

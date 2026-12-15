@@ -8,6 +8,7 @@ import { ModerationAction, ModerationActionType } from '../models/moderation-act
 import { Broadcast, BroadcastAudience } from '../models/broadcast.model';
 import { AuditLog } from '../models/audit-log.model';
 import { AdminUser } from '../models/admin-user.model';
+import { AdminPendingListing } from '../models/pending-listing.model';
 
 //PRE-WIRE HTTP client for admin endpoints.
 
@@ -79,6 +80,21 @@ export class HttpAdminApiService {
     return this.http
       .get<ModerationAction[]>(`${this.base}/moderation-actions`)
       .pipe(catchError(() => of([])));
+  }
+
+  fetchPendingListings(): Observable<AdminPendingListing[]> {
+    return this.http.get<AdminPendingListing[]>(`${this.base}/listings/pending`);
+  }
+
+  approvePendingListing(id: string): Observable<void> {
+    return this.http.post<void>(`${this.base}/listings/${id}/approve`, {});
+  }
+
+  fetchListingPhoto(listingId: string, photoId: string): Observable<Blob> {
+    return this.http.get(
+      `${this.base}/listings/${listingId}/photos/${photoId}/content`,
+      { responseType: 'blob' },
+    );
   }
 
   //Broadcasts

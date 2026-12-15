@@ -1,0 +1,107 @@
+<section class="space-y-5">
+  <header>
+    <h1 class="text-xl font-semibold text-gray-900">Pending listing approvals</h1>
+    <p class="text-sm text-gray-500 mt-1">Review the listing details and photos before publishing.</p>
+  </header>
+
+  @if (approvedMessage(); as message) {
+    <div role="status" class="rounded-lg bg-success-bg text-success-text px-4 py-3 text-sm">
+      {{ message }}
+    </div>
+  }
+
+  @if (approvalError(); as message) {
+    <div role="alert" class="rounded-lg bg-destructive-bg text-destructive-text px-4 py-3 text-sm">
+      {{ message }}
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="card text-sm text-gray-500" aria-busy="true">Loading pending listings…</div>
+  } @else if (error(); as message) {
+    <div class="card">
+      <p role="alert" class="text-destructive-text">{{ message }}</p>
+      <button type="button" class="btn-primary mt-4" (click)="reload()">Retry</button>
+    </div>
+  } @else {
+    @for (listing of listings(); track listing.id) {
+      <article class="card" [attr.data-listing-id]="listing.id">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-lg font-semibold text-gray-900">{{ listing.title }}</h2>
+              <span class="badge-muted !bg-warning-bg !text-warning-text">Pending review</span>
+            </div>
+            <p class="text-sm text-gray-500 mt-1">
+              Submitted by {{ listing.ownerDisplayName }} · {{ listing.createdAt | date:'mediumDate' }}
+            </p>
+          </div>
+          <button
+            type="button"
+            class="btn-primary"
+            [disabled]="approvingId() !== null"
+            (click)="approve(listing)">
+            {{ approvingId() === listing.id ? 'Approving…' : 'Approve & publish' }}
+          </button>
+        </div>
+
+        <p class="text-sm text-gray-700 mt-4 whitespace-pre-line">{{ listing.description }}</p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 text-sm">
+          <div>
+            <p class="text-xs font-medium text-gray-500 uppercase tracking-wide">Address</p>
+            <p class="text-gray-800 mt-1">
+              {{ listing.addressLine1 }}
+              @if (listing.addressLine2) {, {{ listing.addressLine2 }}}
+              · {{ listing.city }}@if (listing.district) {, {{ listing.district }}}
+            </p>
+            @if (listing.locationLabel) {
+              <p class="text-gray-500 mt-1">{{ listing.locationLabel }}</p>
+            }
+            @if (locationUrl(listing); as mapUrl) {
+              <a class="text-primary underline mt-1 inline-block"
+                 [href]="mapUrl" target="_blank" rel="noopener noreferrer">View map location</a>
+            }
+          </div>
+          <div>
+            <p class="text-xs font-medium text-gray-500 uppercase tracking-wide">Listing details</p>
+            <p class="text-gray-800 mt-1">
+              {{ formatPrice(listing.priceAmount) }} {{ listing.currencyCode }}/month
+              · {{ listing.availableSlots }}/{{ listing.totalSlots }} slots available
+            </p>
+            <p class="text-gray-500 mt-1">Gender policy: {{ listing.genderPolicy.replace('_', ' ') }}</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-5">
+          @for (photo of listing.photos; track photo.id) {
+            <div class="overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
+              @if (photoSrc(listing.id, photo); as src) {
+                <img [src]="src" [alt]="photo.altText || listing.title"
+                     class="aspect-video w-full object-cover" />
+              } @else if (photoErrors()[photoKey(listing.id, photo.id)]) {
+                <div class="aspect-video flex items-center justify-center px-3 text-center text-xs text-gray-500">
+                  {{ photoErrors()[photoKey(listing.id, photo.id)] }}
+                </div>
+              } @else {
+                <div class="aspect-video flex items-center justify-center text-xs text-gray-400">
+                  Loading photo…
+                </div>
+              }
+              <p class="px-2 py-1 text-xs text-gray-500">
+                {{ photo.isPrimary ? 'Primary photo' : 'Photo' }}
+              </p>
+            </div>
+          } @empty {
+            <p class="col-span-full text-sm text-gray-500">No photos attached.</p>
+          }
+        </div>
+      </article>
+    } @empty {
+      <div class="card text-center py-12">
+        <h2 class="font-semibold text-gray-900">No listings awaiting approval</h2>
+        <p class="text-sm text-gray-500 mt-1">New owner submissions will appear here.</p>
+      </div>
+    }
+  }
+</section>

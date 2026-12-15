@@ -5,6 +5,9 @@ import { ModerationAction, ModerationActionType } from '../models/moderation-act
 import { Broadcast } from '../models/broadcast.model';
 import { AuditLog } from '../models/audit-log.model';
 import { AdminUser } from '../models/admin-user.model';
+import { AdminPendingListing } from '../models/pending-listing.model';
+import { OwnerListing } from '../../owner-identity/models/owner-listing.model';
+import { OwnerUser } from '../../owner-identity/models/owner-user.model';
 
 import adminStatsJson from '../mocks/admin-stats.json';
 import activityJson from '../mocks/activity.json';
@@ -13,6 +16,8 @@ import moderationJson from '../mocks/moderation-actions.json';
 import broadcastsJson from '../mocks/broadcasts.json';
 import auditJson from '../mocks/audit-logs.json';
 import usersJson from '../mocks/admin-users.json';
+import ownerListingsJson from '../../owner-identity/mocks/listings.json';
+import ownerUsersJson from '../../owner-identity/mocks/users.json';
 
 @Injectable({ providedIn: 'root' })
 export class AdminApiService {
@@ -26,12 +31,45 @@ export class AdminApiService {
   private readonly _broadcasts = signal<Broadcast[]>(broadcastsJson as Broadcast[]);
   private readonly _auditLogs = signal<AuditLog[]>(auditJson as AuditLog[]);
   private readonly _users = signal<AdminUser[]>(usersJson as AdminUser[]);
+  private readonly _pendingListings = signal<AdminPendingListing[]>(
+    (ownerListingsJson as OwnerListing[])
+      .filter(listing => listing.status === 'pending_review')
+      .map(listing => ({
+        id: listing.id,
+        ownerId: listing.owner_id,
+        ownerDisplayName: (ownerUsersJson as OwnerUser[])
+          .find(user => user.id === listing.owner_id)?.display_name ?? 'Owner',
+        title: listing.title,
+        description: listing.description,
+        addressLine1: listing.address_line_1,
+        addressLine2: listing.address_line_2,
+        city: listing.city,
+        district: listing.district,
+        locationLabel: listing.location_label,
+        location: listing.location,
+        priceAmount: listing.price_amount,
+        currencyCode: listing.currency_code,
+        genderPolicy: listing.gender_policy,
+        totalSlots: listing.total_slots,
+        availableSlots: listing.available_slots,
+        createdAt: listing.created_at,
+        photos: listing.photos.map(photo => ({
+          id: photo.id,
+          altText: photo.alt_text,
+          sortOrder: photo.sort_order,
+          isPrimary: photo.is_primary,
+          isApproved: photo.is_approved,
+          previewUrl: photo.storage_path,
+        })),
+      })),
+  );
 
   readonly reports = this._reports.asReadonly();
   readonly moderationActions = this._moderationActions.asReadonly();
   readonly broadcasts = this._broadcasts.asReadonly();
   readonly auditLogs = this._auditLogs.asReadonly();
   readonly users = this._users.asReadonly();
+  readonly pendingListings = this._pendingListings.asReadonly();
 
   // Overview / analytics
   getStats(): AdminStats {
@@ -43,6 +81,12 @@ export class AdminApiService {
     return [...this.activity]
       .sort((a, b) => b.day.localeCompare(a.day))
       .slice(0, days);
+  }
+
+  approvePendingListing(id: string): boolean {
+    if (!this._pendingListings().some(listing => listing.id === id)) return false;
+    this._pendingListings.update(listings => listings.filter(listing => listing.id !== id));
+    return true;
   }
 
   // Reports

@@ -15,6 +15,7 @@ interface AdminTab {
 export class AdminShellComponent {
   readonly tabs: AdminTab[] = [
     { label: 'Overview',   route: '/admin',            exact: true  },
+    { label: 'Listing approvals', route: '/admin/listings', exact: false },
     { label: 'Reports',    route: '/admin/reports',    exact: false },
     { label: 'Moderation', route: '/admin/moderation', exact: false },
     { label: 'Broadcasts', route: '/admin/broadcasts', exact: false },

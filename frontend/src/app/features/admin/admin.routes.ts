@@ -13,6 +13,12 @@ export const adminRoutes: Routes = [
         pathMatch: 'full',
       },
       {
+        path: 'listings',
+        loadComponent: () =>
+          import('./listing-approvals/listing-approvals.component')
+            .then(m => m.ListingApprovalsComponent),
+      },
+      {
         path: 'reports',
         loadComponent: () =>
           import('./reports/reports.component').then(m => m.ReportsComponent),
